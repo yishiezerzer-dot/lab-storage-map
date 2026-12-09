@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import type { CameraControls } from '@react-three/drei'
 import { useStore } from '@/data/store'
 import type { Room, Section, Unit } from '@/data/types'
-import { isStorage, slotLayout, snap, TYPE_COLOR, WALL } from './geometry'
+import { isStorage, slotLayout, snap, TYPE_COLOR, unitElevation, WALL } from './geometry'
 
 const ACCENT = '#2563eb'
 const EDGE = '#8a94a0'
@@ -71,7 +71,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
 
   return (
     <group
-      position={[room.x + lx, 0, room.z + lz]}
+      position={[room.x + lx, unitElevation(unit), room.z + lz]}
       rotation-y={(unit.rotation * Math.PI) / 180}
       onPointerOver={(e) => {
         if (!interactive) return

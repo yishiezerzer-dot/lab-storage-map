@@ -14,6 +14,7 @@ export const TYPE_COLOR: Record<UnitType, string> = {
   drawer_unit: '#dde2e7',
   glovebox: '#d7e9e1',
   bench: '#9aa3ad',
+  instrument: '#c9ced6',
   other: '#cfd4da',
 }
 
@@ -26,16 +27,23 @@ export const TYPE_LABEL: Record<UnitType, string> = {
   drawer_unit: 'Drawer unit',
   glovebox: 'Glovebox',
   bench: 'Bench (no storage)',
+  instrument: 'Instrument on a bench (no storage)',
   other: 'Other (no storage)',
 }
 
-export const isStorage = (t: UnitType) => t !== 'bench' && t !== 'other'
+export const isStorage = (t: UnitType) => t !== 'bench' && t !== 'instrument' && t !== 'other'
 
 const rad = (deg: number) => (deg * Math.PI) / 180
 
 /** Unit centre on the floor, in world coordinates. */
+/** Wall cabinets hang above the benches and instruments sit on a bench top; the rest stands on the floor. */
+export const WALL_CABINET_BASE = 1.45
+export const BENCH_TOP = 0.9
+export const unitElevation = (unit: Unit) =>
+  unit.type === 'wall_cabinet' ? WALL_CABINET_BASE : unit.type === 'instrument' ? BENCH_TOP : 0
+
 export function unitBase(unit: Unit, room: Room): Vec3 {
-  return [room.x + unit.x, 0, room.z + unit.z]
+  return [room.x + unit.x, unitElevation(unit), room.z + unit.z]
 }
 
 /** Direction the unit's front faces, in world coordinates. */
@@ -47,9 +55,9 @@ export function unitFront(unit: Unit): Vec3 {
 /** Local (unrotated, relative to the unit's floor centre) point -> world point. */
 export function toWorld(unit: Unit, room: Room, local: Vec3): Vec3 {
   const t = rad(unit.rotation)
-  const [bx, , bz] = unitBase(unit, room)
+  const [bx, by, bz] = unitBase(unit, room)
   const [lx, ly, lz] = local
-  return [bx + lx * Math.cos(t) + lz * Math.sin(t), ly, bz - lx * Math.sin(t) + lz * Math.cos(t)]
+  return [bx + lx * Math.cos(t) + lz * Math.sin(t), by + ly, bz - lx * Math.sin(t) + lz * Math.cos(t)]
 }
 
 export interface SlotLayout {

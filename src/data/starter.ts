@@ -30,6 +30,15 @@ const sections: Section[] = []
 
 type SectionSpec = { shelves?: number; drawers?: number; shelfLabel?: string; drawerLabel?: string; shelfLabels?: string[] }
 
+/** Like unit(), but x, z are exact metres from the corner of the (already scaled) room, so units
+ *  can sit flush against its walls. */
+function place(...args: Parameters<typeof unit>) {
+  unit(...args)
+  const u = units[units.length - 1]
+  u.x = args[4]
+  u.z = args[5]
+}
+
 function unit(
   id: string,
   roomId: string,
@@ -67,7 +76,7 @@ unit('amino-acids', 'main-lab', 'Amino & hydroxy acids cupboard + desiccators', 
 unit('ovens', 'main-lab', 'Ovens (2, stacked)', 'cabinet', 5.2, -3.67, 0, [0.7, 0.65, 1.65], { shelves: 2, shelfLabels: ['Upper oven', 'Lower oven'] })
 unit('bench-printer', 'main-lab', 'Bench (3D printer, rotavap)', 'bench', 5.72, -3.6, 0, [1.75, 0.8, 0.9])
 unit('bench-printer-drawers', 'main-lab', 'Drawer unit (under the bench)', 'drawer_unit', 5.85, -3.7, 0, [0.5, 0.55, 0.75], { drawers: 4 })
-unit('corner-shelves', 'main-lab', 'Open shelves (corner, above bench)', 'wall_cabinet', 6.3, -3.82, 0, [0.6, 0.35, 2.2], { shelves: 3 })
+unit('corner-shelves', 'main-lab', 'Open shelves (corner, above bench)', 'wall_cabinet', 6.3, -3.82, 0, [0.6, 0.3, 0.9], { shelves: 3 })
 // Right wall: one fume hood facing the glovebox, drawers underneath.
 unit('fume-hood-1', 'main-lab', 'Fume hood 1 (glovebox alcove)', 'fume_hood', 6.15, -2.15, 270, [1.5, 0.9, 2.3], {
   shelves: 1,
@@ -93,12 +102,37 @@ unit('glass-fridge', 'main-lab', 'Glass-door fridge (4 °C)', 'fridge', 11.05, 4
 unit('angelantoni', 'main-lab', 'Angelantoni upright', 'freezer', 11.1, 5.9, 270, [0.8, 0.8, 2.0], { shelves: 5 })
 unit('cryocube', 'main-lab', 'Eppendorf CryoCube (−80 °C)', 'freezer', 11.05, 7.3, 270, [0.8, 0.9, 2.0], { shelves: 5 })
 
-// ---- Room 3 (LCMS / instruments), corner at world x 3.1, z 7.8; the corridor is its left wall ----
-unit('freezer-20', 'room-3', 'Freezer (−20 °C)', 'freezer', 1.9, 0.4, 0, [0.7, 0.7, 1.8], { drawers: 4 })
-unit('lcms-instrument', 'room-3', 'LCMS instrument', 'bench', 1.9, 1.9, 90, [2.0, 0.8, 1.2])
-unit('lcms-cabinet-1', 'room-3', 'LCMS high cabinet 1', 'cabinet', 4.4, 3.1, 270, [1.0, 0.5, 2.2], { shelves: 5 })
-unit('lcms-cabinet-2', 'room-3', 'LCMS high cabinet 2', 'cabinet', 4.4, 4.2, 270, [1.0, 0.5, 2.2], { shelves: 5 })
-unit('lcms-drawers', 'room-3', 'LC-MS drawers', 'drawer_unit', 1.5, 5.35, 180, [2.6, 0.6, 0.9], { drawers: 6 })
+// ---- Room 3 (LCMS / instruments), from the photo (2026-12-09). Exact metres in the scaled room
+// (6.11 x 7.41 m). The door is in the corridor wall (z 0) at x 4.15-5.05; standing in it you face +z, so
+// the LEFT wall is x = 6.11 and the RIGHT wall is x = 0. U of benches around the room.
+const R3W = 6.11
+const R3D = 7.41
+// Left wall: -20 freezer by the door, autoclave, then the freeze-dryer bench with wall cabinets above.
+place('freezer-20', 'room-3', 'Freezer (−20 °C)', 'freezer', R3W - 0.38, 0.5, 270, [0.7, 0.75, 1.8], { drawers: 4 })
+place('autoclave', 'room-3', 'Autoclave', 'other', R3W - 0.38, 1.4, 270, [0.75, 0.75, 1.0])
+place('bench-r3-left', 'room-3', 'Bench (freeze dryer)', 'bench', R3W - 0.38, 4.4, 270, [4.5, 0.75, 0.9])
+place('freeze-dryer', 'room-3', 'Freeze dryer', 'instrument', R3W - 0.4, 2.75, 270, [0.7, 0.6, 0.45])
+place('freeze-dryer-drawers', 'room-3', 'Drawer unit (under the freeze dryer)', 'drawer_unit', R3W - 0.33, 2.75, 270, [0.5, 0.55, 0.75], { drawers: 3 })
+place('r3-wall-cabinet-l1', 'room-3', 'Wall cabinet (left 1)', 'wall_cabinet', R3W - 0.18, 3.4, 270, [1.6, 0.35, 0.75], { shelves: 2 })
+place('r3-wall-cabinet-l2', 'room-3', 'Wall cabinet (left 2)', 'wall_cabinet', R3W - 0.18, 5.1, 270, [1.6, 0.35, 0.75], { shelves: 2 })
+// Back wall: one long bench. Plate reader, spectrophotometer, computers (drawers below), LC-MS.
+place('bench-r3-back', 'room-3', 'Bench (LC-MS, computers)', 'bench', R3W / 2, R3D - 0.38, 180, [R3W, 0.75, 0.9])
+place('plate-reader', 'room-3', 'Plate reader (BioTek)', 'instrument', 5.1, R3D - 0.4, 180, [0.45, 0.5, 0.35])
+place('spectrophotometer', 'room-3', 'Spectrophotometer', 'instrument', 4.45, R3D - 0.4, 180, [0.5, 0.45, 0.3])
+place('r3-computers', 'room-3', 'Computers (2 monitors)', 'instrument', 3.4, R3D - 0.3, 180, [1.1, 0.3, 0.5])
+place('r3-computer-drawers', 'room-3', 'Drawer unit (under the computers)', 'drawer_unit', 3.55, R3D - 0.35, 180, [0.5, 0.55, 0.75], { drawers: 4 })
+place('lcms-instrument', 'room-3', 'LC-MS (Agilent LC stack + MS)', 'instrument', 2.1, R3D - 0.43, 180, [1.5, 0.65, 0.95])
+place('r3-wall-cabinet-back', 'room-3', 'Wall cabinet (back)', 'wall_cabinet', 5.0, R3D - 0.18, 180, [2.1, 0.35, 0.75], { shelves: 2 })
+// Right wall: bench with the light box, LC-MS drawers under its front end, the LCMS high cabinets above.
+place('bench-r3-right', 'room-3', 'Bench (light box)', 'bench', 0.38, 4.4, 90, [4.5, 0.75, 0.9])
+place('lcms-drawers', 'room-3', 'LC-MS drawers', 'drawer_unit', 0.33, 2.7, 90, [0.5, 0.55, 0.75], { drawers: 4 })
+place('light-box', 'room-3', 'Photo light box (Puluz)', 'instrument', 0.4, 3.6, 90, [0.5, 0.5, 0.45])
+place('r3-black-box', 'room-3', 'Black instrument box', 'instrument', 0.4, 5.0, 90, [0.55, 0.5, 0.35])
+place('lcms-cabinet-1', 'room-3', 'LCMS high cabinet 1', 'wall_cabinet', 0.18, 3.6, 90, [1.6, 0.35, 0.75], { shelves: 3 })
+place('lcms-cabinet-2', 'room-3', 'LCMS high cabinet 2', 'wall_cabinet', 0.18, 5.3, 90, [1.6, 0.35, 0.75], { shelves: 3 })
+place('lcms-cabinet-3', 'room-3', 'LCMS high cabinet 3', 'wall_cabinet', 0.18, 6.75, 90, [1.1, 0.35, 0.75], { shelves: 3 })
+// Front right, by the door: a small side bench.
+place('r3-side-bench', 'room-3', 'Side bench (by the door)', 'bench', 0.38, 0.95, 90, [1.3, 0.7, 0.9])
 
 // ---- Microscopy room (end of the corridor, right), corner at world x 11.5, z 7.8 ----
 unit('micro-cabinet-1', 'microscopy', 'Microscopy cabinet 1', 'cabinet', 2.8, 0.65, 270, [1.0, 0.5, 2.0], { shelves: 5 })

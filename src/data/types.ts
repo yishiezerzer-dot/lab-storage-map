@@ -9,6 +9,7 @@ export type UnitType =
   | 'drawer_unit'
   | 'glovebox'
   | 'bench'
+  | 'instrument'
   | 'other'
 
 export const UNIT_TYPES: UnitType[] = [
@@ -20,11 +21,12 @@ export const UNIT_TYPES: UnitType[] = [
   'drawer_unit',
   'glovebox',
   'bench',
+  'instrument',
   'other',
 ]
 
 /** Types that hold inventory (clickable, have shelves/drawers). */
-export const STORAGE_TYPES: UnitType[] = UNIT_TYPES.filter((t) => t !== 'bench' && t !== 'other')
+export const STORAGE_TYPES: UnitType[] = UNIT_TYPES.filter((t) => t !== 'bench' && t !== 'instrument' && t !== 'other')
 
 export type Rotation = 0 | 90 | 180 | 270
 

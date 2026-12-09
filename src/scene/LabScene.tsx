@@ -76,10 +76,15 @@ function CameraRig() {
       const b = roomsBounds(db.rooms)
       const cx = (b.minX + b.maxX) / 2
       const cz = (b.minZ + b.maxZ) / 2
-      const span = Math.max(b.maxX - b.minX, (b.maxZ - b.minZ) * (size.width / size.height))
-      const dist = (span / 2 / Math.tan(((FOV / 2) * Math.PI) / 180)) * 0.92
+      // Landscape: look at the lab side-on. Portrait (phones): look down the main lab from the entrance.
+      const portrait = size.width < size.height
+      const across = portrait ? b.maxZ - b.minZ : b.maxX - b.minX // runs left-right on screen
+      const along = portrait ? b.maxX - b.minX : b.maxZ - b.minZ // runs up-down on screen
+      const span = Math.max(along, across / (size.width / size.height)) * 1.25
+      const dist = span / 2 / Math.tan(((FOV / 2) * Math.PI) / 180)
       void controls.setFocalOffset(0, 0, 0, animate)
-      void controls.setLookAt(cx, dist * 0.75, cz + dist * 0.62, cx, 0, cz, animate)
+      if (portrait) void controls.setLookAt(cx - dist * 0.62, dist * 0.75, cz, cx, 0, cz, animate)
+      else void controls.setLookAt(cx, dist * 0.75, cz + dist * 0.62, cx, 0, cz, animate)
       return
     }
 
@@ -89,26 +94,34 @@ function CameraRig() {
     const room = unit && db.rooms.find((r) => r.id === unit.roomId)
     if (!unit || !room) return
 
+    // What must fit on screen: the whole unit, or a band around the chosen shelf/drawer.
     let target: Vec3
-    let extent: number
+    let fitH: number
     if (section) {
       const slot = slotLayout(unit, db.sections).find((s) => s.section.id === section.id)
       target = toWorld(unit, room, slot ? slot.center : [0, unit.height / 2, 0])
-      extent = Math.max(unit.width, 0.9)
+      fitH = Math.max((slot?.size[1] ?? 0.4) * 2.5, 0.8)
     } else {
       target = toWorld(unit, room, [0, unit.height / 2, 0])
-      extent = Math.max(unit.width, unit.height)
+      fitH = unit.height
     }
-    const [fx, , fz] = unitFront(unit)
-    const dist = extent * 1.45 + 1.2
-    const pos = new THREE.Vector3(target[0] + fx * dist, target[1] + dist * 0.45, target[2] + fz * dist)
+    const fitW = unit.width
 
-    // Keep the target clear of the panel: right-hand panel on desktop, bottom sheet on phones.
-    const visH = 2 * dist * Math.tan(((FOV / 2) * Math.PI) / 180)
-    const visW = visH * (size.width / size.height)
+    // The panel covers part of the screen: right-hand panel on desktop, bottom sheet on phones.
+    // Fit the target into the free part, then shift the view so it sits in the middle of it.
+    const aspect = size.width / size.height
     const desktop = size.width >= 768
-    const offX = desktop ? (visW * Math.min(400 / size.width, 0.45)) / 2 : 0
-    const offY = desktop ? 0 : -(visH * 0.5) / 2
+    const freeW = desktop ? 1 - Math.min(400 / size.width, 0.45) : 1
+    const freeH = desktop ? 1 : 0.45
+    const tanHalf = Math.tan(((FOV / 2) * Math.PI) / 180)
+    const needH = Math.max((fitH * 1.7) / freeH, (fitW * 1.8) / (aspect * freeW))
+    const dist = Math.max(needH / 2 / tanHalf, 1.6)
+
+    const [fx, , fz] = unitFront(unit)
+    const pos = new THREE.Vector3(target[0] + fx * dist, target[1] + dist * 0.45, target[2] + fz * dist)
+    const visH = 2 * dist * tanHalf
+    const offX = (visH * aspect * (1 - freeW)) / 2
+    const offY = (visH * (1 - freeH)) / 2 // camera-controls: +y here moves the scene up on screen
     void controls.setFocalOffset(offX, offY, 0, animate)
     void controls.setLookAt(pos.x, pos.y, pos.z, target[0], target[1], target[2], animate)
   }, [focus, controls, size.width, size.height])

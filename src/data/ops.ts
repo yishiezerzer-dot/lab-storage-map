@@ -84,7 +84,7 @@ export function applyOp(db: Snapshot, op: Op, who: string, now: string): { db: S
         throw new OpError('conflict', 'Someone else changed this in the meantime')
       }
       list[i] = { ...cur, ...rec, ...stamp, version: Number(cur.version) + 1 }
-      note('update', op.entity, rec.id, String(rec.name ?? rec.label ?? cur.name ?? cur.label ?? ''))
+      note('update', op.entity, rec.id, String(rec.name ?? rec.label ?? '') || String(cur.name ?? cur.label ?? ''))
     }
     return { db: next, log }
   }

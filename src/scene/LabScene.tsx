@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { useStore } from '@/data/store'
 import { roomsBounds, slotLayout, toWorld, unitFront, type Vec3 } from './geometry'
 import { Room } from './Room'
+import { EditorShortcuts } from './EditorShortcuts'
 import { StorageUnit } from './StorageUnit'
 import { LabelLayer, LabelProjector } from './Labels'
 
@@ -16,7 +17,12 @@ export function LabScene() {
 
   return (
     <div className="absolute inset-0">
-    <Canvas camera={{ position: [8, 18, 22], fov: FOV, near: 0.1, far: 200 }} dpr={[1, 2]}>
+    <Canvas
+      camera={{ position: [8, 18, 22], fov: FOV, near: 0.1, far: 200 }}
+      dpr={[1, 2]}
+      // A click on empty floor (not a drag of the view) deselects, as in any editor.
+      onPointerMissed={(e) => e.type === 'click' && !useStore.getState().roomTool && useStore.getState().select(null)}
+    >
       <color attach="background" args={['#f4f5f7']} />
       <hemisphereLight args={['#ffffff', '#d5dae0', 1.1]} />
       <directionalLight position={[6, 14, 8]} intensity={1.3} />
@@ -49,6 +55,7 @@ export function LabScene() {
         smoothTime={0.35}
       />
       <CameraRig />
+      <EditorShortcuts />
       <LabelProjector />
     </Canvas>
     <LabelLayer />

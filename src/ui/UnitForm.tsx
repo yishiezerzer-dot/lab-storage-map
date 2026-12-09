@@ -8,6 +8,7 @@ import { UNIT_TYPES, type Rotation, type Section, type SectionKind, type Unit, t
 import { TYPE_LABEL } from '@/scene/geometry'
 import { Field, Select, toNum } from './fields'
 import { confirmAction } from './confirm'
+import { deleteUnit } from './editorActions'
 
 /** Edit-mode settings for one unit: name, type, room, size, rotation, delete. */
 export function UnitForm({ unit }: { unit: Unit }) {
@@ -47,14 +48,7 @@ export function UnitForm({ unit }: { unit: Unit }) {
 
   const rotate = () => save({ rotation: (((unit.rotation + 90) % 360) as Rotation) })
 
-  const remove = async () => {
-    const count = db.items.filter((i) => db.sections.some((s) => s.unitId === unit.id && s.id === i.sectionId)).length
-    const msg = count
-      ? `Delete “${unit.name}” and the ${count} item(s) stored in it? This cannot be undone.`
-      : `Delete “${unit.name}”?`
-    if (!(await confirmAction(msg))) return
-    await mutate({ type: 'delete', entity: 'units', id: unit.id })
-  }
+  const remove = () => deleteUnit(unit)
 
   return (
     <section className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
@@ -62,7 +56,11 @@ export function UnitForm({ unit }: { unit: Unit }) {
         <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Unit settings</h3>
         <p className="text-[11px] text-slate-400">On the map: drag it or the ball to move, bars to resize, arrow for height</p>
       </div>
-      <div className="grid gap-2.5">
+      <div
+        className="grid gap-2.5"
+        // Enter in any field saves, like pressing Save.
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && dirty && !busy && void save()}
+      >
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { api } from './api'
 import { prefs, readCache, writeCache } from './cache'
+import { changedIds, idsOf, opsToReach, pick, type HistoryEntry } from './history'
 import { applyOp, OpError, type Op } from './ops'
 import { emptySnapshot, type Snapshot } from './types'
 
@@ -21,9 +22,17 @@ interface State {
   roomTool: boolean
   focus: FocusRequest | null
   authOpen: boolean
+  /** Sizes of the undo and redo stacks (the stacks themselves live outside the state). */
+  undoCount: number
+  redoCount: number
+  shortcutsOpen: boolean
 
   load: () => Promise<void>
-  mutate: (op: Op) => Promise<boolean>
+  /** history: false = not an undoable step (undo/redo themselves). */
+  mutate: (op: Op, opts?: { history?: boolean }) => Promise<boolean>
+  undo: () => Promise<void>
+  redo: () => Promise<void>
+  setShortcutsOpen: (open: boolean) => void
   select: (unitId: string | null, sectionId?: string | null, fly?: boolean) => void
   setHover: (unitId: string | null) => void
   setEditMode: (on: boolean) => void
@@ -35,6 +44,9 @@ interface State {
 }
 
 let authResolver: ((ok: boolean) => void) | null = null
+const undoStack: HistoryEntry[] = []
+const redoStack: HistoryEntry[] = []
+const HISTORY_LIMIT = 100
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 let nonce = 0
 
@@ -50,6 +62,9 @@ export const useStore = create<State>()((set, get) => ({
   roomTool: false,
   focus: null,
   authOpen: false,
+  undoCount: 0,
+  redoCount: 0,
+  shortcutsOpen: false,
 
   async load() {
     if (get().saving > 0) return // a save is in flight; its response carries fresh data
@@ -65,7 +80,7 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 
-  async mutate(op) {
+  async mutate(op, opts = {}) {
     const { status, showToast } = get()
     if (status !== 'online') {
       showToast('Offline: changes are disabled until the Sheet is reachable again.', 'error')
@@ -74,9 +89,11 @@ export const useStore = create<State>()((set, get) => ({
     if (!(await ensureAuth())) return false
 
     const before = get().db
+    let optimistic: Snapshot
     try {
       // Optimistic: show the change at once, then replace it with what the Sheet returns.
-      set({ db: applyOp(before, op, prefs.who, new Date().toISOString()).db })
+      optimistic = applyOp(before, op, prefs.who, new Date().toISOString()).db
+      set({ db: optimistic })
     } catch (e) {
       showToast(e instanceof OpError ? e.message : 'Could not apply that change', 'error')
       return false
@@ -88,6 +105,7 @@ export const useStore = create<State>()((set, get) => ({
       if (res.ok) {
         set({ db: res.data })
         writeCache(res.data)
+        if (opts.history !== false && op.type !== 'loadStarter') remember(before, optimistic, res.data)
         return true
       }
       if (res.error === 'bad_passcode') {
@@ -110,6 +128,18 @@ export const useStore = create<State>()((set, get) => ({
       set((s) => ({ saving: s.saving - 1 }))
       dropStaleSelection()
     }
+  },
+
+  async undo() {
+    await travel(undoStack, redoStack, 'before', 'Nothing to undo')
+  },
+
+  async redo() {
+    await travel(redoStack, undoStack, 'after', 'Nothing to redo')
+  },
+
+  setShortcutsOpen(open) {
+    set({ shortcutsOpen: open })
   },
 
   select(unitId, sectionId = null, fly = true) {
@@ -153,6 +183,41 @@ export const useStore = create<State>()((set, get) => ({
     authResolver = null
   },
 }))
+
+/** Records a successful change as an undo step. */
+function remember(before: Snapshot, optimistic: Snapshot, saved: Snapshot) {
+  const ids = changedIds(before, optimistic)
+  if (!Object.values(ids).some((l) => l.length)) return
+  undoStack.push({ before: pick(before, ids), after: pick(saved, ids) })
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift()
+  redoStack.length = 0
+  useStore.setState({ undoCount: undoStack.length, redoCount: 0 })
+}
+
+/** Undo (from = undo stack, side = 'before') or redo (from = redo stack, side = 'after'). */
+async function travel(from: HistoryEntry[], to: HistoryEntry[], side: 'before' | 'after', empty: string) {
+  const { db, mutate, showToast, editMode, select } = useStore.getState()
+  const entry = from.pop()
+  if (!entry) {
+    showToast(empty)
+    return
+  }
+  const sync = () => useStore.setState({ undoCount: undoStack.length, redoCount: redoStack.length })
+  const target = entry[side]
+  const ops = opsToReach(db, target)
+  if (ops.length && !(await mutate({ type: 'batch', ops }, { history: false }))) {
+    sync()
+    return
+  }
+  // Keep the rows as saved now, so the opposite step finds them at their current versions.
+  const ids = idsOf(target)
+  const now = useStore.getState().db
+  to.push({ ...entry, [side]: pick(now, ids) })
+  sync()
+  // Select the cabinet the step brought back or changed, so it's easy to see what happened.
+  const unitId = Object.keys(target.units).find((id) => target.units[id] && now.units.some((u) => u.id === id))
+  if (editMode && unitId) select(unitId, null, false)
+}
 
 function ensureAuth(): Promise<boolean> {
   if (prefs.passcode && prefs.who) return Promise.resolve(true)

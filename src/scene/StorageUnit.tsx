@@ -1,5 +1,5 @@
 import { Edges } from '@react-three/drei'
-import { useThree, type ThreeEvent } from '@react-three/fiber'
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { CameraControls } from '@react-three/drei'
@@ -13,6 +13,8 @@ const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const noRaycast = () => null
 /** Resize/move grips are drawn on top of everything, so they must also win clicks over nearer units. */
 const onGrip = (e: ThreeEvent<PointerEvent | MouseEvent>) => e.intersections.some((i) => i.object.userData.unitGrip)
+/** 10 cm steps; hold Alt for free placement. */
+const step = (e: ThreeEvent<PointerEvent>, v: number) => (e.nativeEvent.altKey ? v : snap(v))
 
 export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; sections: Section[] }) {
   const selected = useStore((s) => s.selectedUnitId === unit.id)
@@ -25,7 +27,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
 
   const storage = isStorage(unit.type)
   const interactive = (storage || editMode) && !roomTool
-  const open = selected && storage
+  const open = selected && storage && !editMode
   // While dragging or resizing, the unit is drawn from this preview until the change is saved.
   const [live, setLive] = useState<Unit | null>(null)
   const u = live ?? unit
@@ -48,8 +50,8 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
     const g = dragRef.current
     if (!g || !e.ray.intersectPlane(floor, hit)) return
     e.stopPropagation()
-    const nx = +snap(hit.x + g.dx - room.x).toFixed(2)
-    const nz = +snap(hit.z + g.dz - room.z).toFixed(2)
+    const nx = +step(e, hit.x + g.dx - room.x).toFixed(2)
+    const nz = +step(e, hit.z + g.dz - room.z).toFixed(2)
     if (nx !== unit.x || nz !== unit.z) g.moved = true
     setDrag([nx, nz])
   }
@@ -111,7 +113,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
             <meshStandardMaterial color={color} transparent opacity={open ? 0 : 1} depthWrite={!open} />
             <Edges color={edgeColor} lineWidth={selected ? 2 : 1} />
           </mesh>
-          {open && <OpenCarcass w={w} h={h} d={d} color={color} />}
+          {open && <OpenCarcass w={w} h={h} d={d} color={color} onClick={(e) => onClick(e)} />}
         </>
       )}
 
@@ -183,29 +185,29 @@ function UnitHandles({
   const [active, setActive] = useState<Grip | null>(null)
   const hit = new THREE.Vector3()
   const { width: w, depth: d, height: h } = shown
-  const y = h + 0.25
   const t = (unit.rotation * Math.PI) / 180
   const cos = Math.cos(t)
   const sin = Math.sin(t)
 
-  const apply = (grip: Grip, delta: THREE.Vector3): Unit => {
+  const apply = (grip: Grip, delta: THREE.Vector3, free: boolean): Unit => {
+    const snap_ = (v: number) => (free ? v : snap(v))
     const s = unit
     // World delta -> the unit's own axes (x = width, z = depth, +z = its front).
     const ldx = delta.x * cos - delta.z * sin
     const ldz = delta.x * sin + delta.z * cos
     const sideX = (sign: number) => {
-      const width = r2(Math.max(MIN_SIZE, s.width + sign * snap(ldx)))
+      const width = r2(Math.max(MIN_SIZE, s.width + sign * snap_(ldx)))
       const k = (sign * (width - s.width)) / 2
       return { ...s, width, x: r2(s.x + k * cos), z: r2(s.z - k * sin) }
     }
     const sideZ = (sign: number) => {
-      const depth = r2(Math.max(MIN_SIZE, s.depth + sign * snap(ldz)))
+      const depth = r2(Math.max(MIN_SIZE, s.depth + sign * snap_(ldz)))
       const k = (sign * (depth - s.depth)) / 2
       return { ...s, depth, x: r2(s.x + k * sin), z: r2(s.z + k * cos) }
     }
     switch (grip) {
       case 'move':
-        return { ...s, x: r2(s.x + snap(delta.x)), z: r2(s.z + snap(delta.z)) }
+        return { ...s, x: r2(s.x + snap_(delta.x)), z: r2(s.z + snap_(delta.z)) }
       case 'right':
         return sideX(1)
       case 'left':
@@ -215,7 +217,7 @@ function UnitHandles({
       case 'back':
         return sideZ(-1)
       case 'height':
-        return { ...s, height: r2(Math.max(MIN_SIZE, s.height + snap(delta.y))) }
+        return { ...s, height: r2(Math.max(MIN_SIZE, s.height + snap_(delta.y))) }
     }
   }
 
@@ -243,7 +245,7 @@ function UnitHandles({
       const g = drag.current
       if (!g || !e.ray.intersectPlane(g.plane, hit)) return
       e.stopPropagation()
-      g.last = apply(g.grip, hit.clone().sub(g.start))
+      g.last = apply(g.grip, hit.clone().sub(g.start), e.nativeEvent.altKey)
       onPreview(g.last)
     },
     onPointerUp: (e: ThreeEvent<PointerEvent>) => {
@@ -272,35 +274,46 @@ function UnitHandles({
   const mat = (grip: Grip) => (
     <meshBasicMaterial color={HANDLE} transparent depthTest={false} opacity={active === grip ? 1 : 0.85} />
   )
-  const bar = (grip: Grip, px: number, pz: number, alongX: boolean) => (
-    <mesh position={[px, y, pz]} {...bind(grip)}>
-      <boxGeometry args={alongX ? [Math.max(0.15, Math.min(0.8, w * 0.6)), 0.08, 0.12] : [0.12, 0.08, Math.max(0.15, Math.min(0.8, d * 0.6))]} />
-      {mat(grip)}
-    </mesh>
+
+  // Each grip is anchored to its edge of the unit and drawn at the same size on screen whatever the
+  // zoom: its group is scaled with the camera distance every frame. Offsets are in those scaled units.
+  const scaled = useRef<THREE.Group[]>([])
+  const at = new THREE.Vector3()
+  useFrame(({ camera }) => {
+    const first = scaled.current[0]
+    if (!first) return
+    first.getWorldPosition(at)
+    const k = THREE.MathUtils.clamp(camera.position.distanceTo(at) / 13, 0.3, 4)
+    for (const g of scaled.current) g?.scale.setScalar(k)
+  })
+  const grip = (i: number, name: Grip, anchor: [number, number, number], offset: [number, number, number], geometry: React.ReactNode) => (
+    <group position={anchor}>
+      <group ref={(g) => void (g && (scaled.current[i] = g))}>
+        <mesh position={offset} {...bind(name)}>
+          {geometry}
+          {mat(name)}
+        </mesh>
+      </group>
+    </group>
   )
+  const barX = <boxGeometry args={[0.5, 0.08, 0.13]} />
+  const barZ = <boxGeometry args={[0.13, 0.08, 0.5]} />
 
   // Grips sit a little outside the edges so they don't pile up on thin units such as walls.
-  const gap = 0.2
   return (
     <group>
-      {bar('right', w / 2 + gap, 0, false)}
-      {bar('left', -w / 2 - gap, 0, false)}
-      {bar('front', 0, d / 2 + gap, true)}
-      {bar('back', 0, -d / 2 - gap, true)}
-      <mesh position={[0, y, 0]} {...bind('move')}>
-        <sphereGeometry args={[0.12, 20, 14]} />
-        {mat('move')}
-      </mesh>
-      <mesh position={[w / 2 + gap, y + 0.12, d / 2 + gap]} {...bind('height')}>
-        <coneGeometry args={[0.1, 0.24, 16]} />
-        {mat('height')}
-      </mesh>
+      {grip(0, 'move', [0, h, 0], [0, 0.3, 0], <sphereGeometry args={[0.13, 20, 14]} />)}
+      {grip(1, 'right', [w / 2, h, 0], [0.22, 0.3, 0], barZ)}
+      {grip(2, 'left', [-w / 2, h, 0], [-0.22, 0.3, 0], barZ)}
+      {grip(3, 'front', [0, h, d / 2], [0, 0.3, 0.22], barX)}
+      {grip(4, 'back', [0, h, -d / 2], [0, 0.3, -0.22], barX)}
+      {grip(5, 'height', [w / 2, h, d / 2], [0.22, 0.42, 0.22], <coneGeometry args={[0.11, 0.26, 16]} />)}
     </group>
   )
 }
 
 /** Back, sides, top and bottom: the unit with its front taken off so the shelves show. */
-function OpenCarcass({ w, h, d, color }: { w: number; h: number; d: number; color: string }) {
+function OpenCarcass({ w, h, d, color, onClick }: { w: number; h: number; d: number; color: string; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
   const panels: [[number, number, number], [number, number, number]][] = [
     [[0, h / 2, -d / 2 + WALL / 2], [w, h, WALL]],
     [[-w / 2 + WALL / 2, h / 2, 0], [WALL, h, d]],
@@ -311,7 +324,7 @@ function OpenCarcass({ w, h, d, color }: { w: number; h: number; d: number; colo
   return (
     <>
       {panels.map(([pos, size], i) => (
-        <mesh key={i} position={pos}>
+        <mesh key={i} position={pos} onClick={onClick}>
           <boxGeometry args={size} />
           <meshStandardMaterial color={color} />
         </mesh>

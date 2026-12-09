@@ -1,5 +1,5 @@
 // The app's fixed UI around the 3D map: toolbar, passcode prompt, empty state, toast.
-import { Box, BrickWall, CloudOff, Home, Loader2, LockOpen, Lock, Plus, SquareDashed } from 'lucide-react'
+import { Box, BrickWall, CloudOff, Home, Keyboard, Loader2, LockOpen, Lock, Plus, Redo2, SquareDashed, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,8 +15,11 @@ import { RoomsDialog } from './RoomsDialog'
 export function Toolbar() {
   const editMode = useStore((s) => s.editMode)
   const roomTool = useStore((s) => s.roomTool)
+  const undoCount = useStore((s) => s.undoCount)
+  const redoCount = useStore((s) => s.redoCount)
   const [roomsOpen, setRoomsOpen] = useState(false)
-  const { setEditMode, setRoomTool, flyTo } = useStore.getState()
+  const { setEditMode, setRoomTool, flyTo, undo, redo, setShortcutsOpen } = useStore.getState()
+  const iconBtn = 'h-11 w-11 rounded-xl bg-white/95 shadow-md'
 
   return (
     <div className="flex items-center gap-2">
@@ -36,6 +39,15 @@ export function Toolbar() {
             onClick={() => setRoomTool(!roomTool)}
           >
             <SquareDashed /> <span className="hidden sm:inline">Rooms</span>
+          </Button>
+          <Button variant="outline" className={iconBtn} aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!undoCount} onClick={() => void undo()}>
+            <Undo2 />
+          </Button>
+          <Button variant="outline" className={iconBtn} aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!redoCount} onClick={() => void redo()}>
+            <Redo2 />
+          </Button>
+          <Button variant="outline" className={`${iconBtn} hidden md:inline-flex`} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" onClick={() => setShortcutsOpen(true)}>
+            <Keyboard />
           </Button>
         </>
       )}
@@ -57,6 +69,7 @@ export function Toolbar() {
         <span className="hidden sm:inline">{editMode ? 'Editing' : 'Edit'}</span>
       </Button>
       {roomsOpen && <RoomsDialog onClose={() => setRoomsOpen(false)} />}
+      <ShortcutsDialog />
       {editMode && roomTool && (
         <div className="fixed inset-x-3 bottom-3 z-20 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl bg-white/95 p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
           <p className="min-w-[200px] flex-1">
@@ -91,6 +104,44 @@ async function addUnit() {
     await mutate({ type: 'upsert', entity: 'sections', record: { id: newId('sec'), unitId: id, kind: 'shelf', index: i, label: `Shelf ${i}` } })
   }
   select(id, null, false)
+}
+
+const SHORTCUTS: [string, string][] = [
+  ['Ctrl+Z', 'Undo'],
+  ['Ctrl+Y  or  Ctrl+Shift+Z', 'Redo'],
+  ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste the selected cabinet (shelves and drawers, not the items)'],
+  ['Ctrl+D', 'Duplicate the selected cabinet'],
+  ['Delete  or  Backspace', 'Delete the selected cabinet (asks first if it holds items)'],
+  ['R  /  Shift+R', 'Rotate 90° clockwise / anticlockwise'],
+  ['Arrow keys', 'Move 10 cm (Shift: 50 cm, Alt: 1 cm), as seen on screen'],
+  ['Alt while dragging', 'Move or resize freely, without the 10 cm steps'],
+  ['Esc  or  click empty floor', 'Deselect'],
+  ['Ctrl+/', 'This list'],
+]
+
+function ShortcutsDialog() {
+  const open = useStore((s) => s.shortcutsOpen)
+  const { setShortcutsOpen } = useStore.getState()
+  return (
+    <Dialog open={open} onOpenChange={setShortcutsOpen}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogDescription>Editing shortcuts work in Edit mode with a cabinet selected. Undo and redo work everywhere.</DialogDescription>
+        </DialogHeader>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          {SHORTCUTS.map(([keys, what]) => (
+            <div key={keys} className="contents">
+              <dt>
+                <kbd className="rounded-md border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-slate-700">{keys}</kbd>
+              </dt>
+              <dd className="text-slate-600">{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 /** A 2 m wall in the middle of the room (same height as the room walls); drag, resize and rotate it like a unit. */

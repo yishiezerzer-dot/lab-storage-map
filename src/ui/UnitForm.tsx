@@ -60,7 +60,7 @@ export function UnitForm({ unit }: { unit: Unit }) {
     <section className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Unit settings</h3>
-        <p className="text-[11px] text-slate-400">Drag the unit on the map to move it</p>
+        <p className="text-[11px] text-slate-400">On the map: drag it or the ball to move, bars to resize, arrow for height</p>
       </div>
       <div className="grid gap-2.5">
         <Field label="Name">

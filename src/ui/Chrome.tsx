@@ -1,5 +1,5 @@
 // The app's fixed UI around the 3D map: toolbar, passcode prompt, empty state, toast.
-import { Box, CloudOff, Home, Loader2, LockOpen, Lock, Plus, SquareDashed } from 'lucide-react'
+import { Box, BrickWall, CloudOff, Home, Loader2, LockOpen, Lock, Plus, SquareDashed } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -25,6 +25,9 @@ export function Toolbar() {
         <>
           <Button variant="outline" className="h-11 rounded-xl bg-white/95 shadow-md" onClick={addUnit}>
             <Plus /> <span className="hidden sm:inline">Unit</span>
+          </Button>
+          <Button variant="outline" className="h-11 rounded-xl bg-white/95 shadow-md" onClick={addWall}>
+            <BrickWall /> <span className="hidden sm:inline">Wall</span>
           </Button>
           <Button
             variant="outline"
@@ -88,6 +91,21 @@ async function addUnit() {
     await mutate({ type: 'upsert', entity: 'sections', record: { id: newId('sec'), unitId: id, kind: 'shelf', index: i, label: `Shelf ${i}` } })
   }
   select(id, null, false)
+}
+
+/** A 2 m wall in the middle of the room (same height as the room walls); drag, resize and rotate it like a unit. */
+async function addWall() {
+  const { db, selectedUnitId, mutate, select } = useStore.getState()
+  const roomId = db.units.find((u) => u.id === selectedUnitId)?.roomId ?? db.rooms.find((r) => !r.partOf)?.id
+  const room = db.rooms.find((r) => r.id === roomId)
+  if (!room) return
+  const id = newId('wall')
+  const ok = await mutate({
+    type: 'upsert',
+    entity: 'units',
+    record: { id, roomId: room.id, name: 'Wall', type: 'wall', x: +(room.width / 2).toFixed(1), z: +(room.depth / 2).toFixed(1), rotation: 0, width: 2, depth: 0.1, height: 0.45 },
+  })
+  if (ok) select(id, null, false)
 }
 
 function StatusBadge() {

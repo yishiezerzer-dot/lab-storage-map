@@ -15,6 +15,7 @@ export const TYPE_COLOR: Record<UnitType, string> = {
   glovebox: '#d7e9e1',
   bench: '#9aa3ad',
   instrument: '#c9ced6',
+  wall: '#c3cad3',
   other: '#cfd4da',
 }
 
@@ -28,10 +29,11 @@ export const TYPE_LABEL: Record<UnitType, string> = {
   glovebox: 'Glovebox',
   bench: 'Bench (no storage)',
   instrument: 'Instrument on a bench (no storage)',
+  wall: 'Wall',
   other: 'Other (no storage)',
 }
 
-export const isStorage = (t: UnitType) => t !== 'bench' && t !== 'instrument' && t !== 'other'
+export const isStorage = (t: UnitType) => t !== 'bench' && t !== 'instrument' && t !== 'wall' && t !== 'other'
 
 const rad = (deg: number) => (deg * Math.PI) / 180
 

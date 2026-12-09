@@ -54,7 +54,7 @@ export function search(db: Snapshot, query: string, limit = 30): Hit[] {
   const unitHits: UnitHit[] = []
   for (const unit of db.units) {
     const room = rooms.get(unit.roomId)
-    if (!room || unit.type === 'bench' || unit.type === 'other') continue
+    if (!room || unit.type === 'bench' || unit.type === 'wall' || unit.type === 'other') continue
     if (matches(normalize(unit.name + ' ' + room.name))) {
       unitHits.push({ kind: 'unit', unit, room, path: room.name })
     }

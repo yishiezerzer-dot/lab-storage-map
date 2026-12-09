@@ -94,6 +94,24 @@ unit('fume-hood-4', 'main-lab', 'Fume hood 4', 'fume_hood', 9.9, -1.4, 270, [1.5
 unit('bench-left-1', 'main-lab', 'Bench', 'bench', 12.1, -1.95, 270, [3.8, 0.75, 0.9])
 unit('bench-left-2', 'main-lab', 'Bench', 'bench', 10.9, -1.95, 90, [3.8, 0.6, 0.9])
 
+// ---- Corridor, past the glovebox alcove and Room 3, looking towards the exit (photo, 2026-12-09) ----
+// Left edge of the corridor (z ≈ 0, facing +z): floor centrifuge on a stand, then a bench with drawer stacks.
+unit('floor-centrifuge', 'main-lab', 'Centrifuge (large, on stand)', 'other', 7.1, 0.4, 0, [0.75, 0.7, 1.15])
+unit('bench-centrifuge', 'main-lab', 'Bench (benchtop centrifuge)', 'bench', 8.3, 0.4, 0, [1.6, 0.7, 0.9])
+unit('benchtop-centrifuge', 'main-lab', 'Benchtop centrifuge', 'instrument', 8.75, 0.4, 0, [0.6, 0.6, 0.35])
+unit('corridor-drawers-1', 'main-lab', 'Drawer unit (corridor left 1)', 'drawer_unit', 7.95, 0.45, 0, [0.5, 0.55, 0.75], { drawers: 4 })
+unit('corridor-drawers-2', 'main-lab', 'Drawer unit (corridor left 2)', 'drawer_unit', 8.5, 0.45, 0, [0.5, 0.55, 0.75], { drawers: 4 })
+// Right edge of the corridor (z ≈ 3.8, facing -z): centrifuge on a stand under a wall cabinet + glove shelf,
+// then the sink counter and a tall narrow cabinet by the exit.
+unit('corridor-centrifuge', 'main-lab', 'Centrifuge (on stand)', 'other', 6.9, 3.45, 180, [0.7, 0.65, 1.1])
+unit('corridor-wall-cabinet', 'main-lab', 'Wall cabinet + glove shelf (corridor)', 'wall_cabinet', 6.7, 3.65, 180, [0.9, 0.35, 0.75], { shelves: 2 })
+unit('sink-counter', 'main-lab', 'Sink counter', 'bench', 9.3, 3.5, 180, [1.2, 0.6, 0.9])
+unit('exit-cabinet', 'main-lab', 'Tall cabinet (by the exit)', 'cabinet', 12.9, 3.55, 180, [0.5, 0.5, 2.1], { shelves: 5 })
+// Left area beyond the corridor wall: reagent shelves over the far bench, drawers under the near one.
+unit('reagent-shelves', 'main-lab', 'Reagent shelves (above bench)', 'wall_cabinet', 12.25, -1.95, 270, [3.6, 0.35, 0.9], { shelves: 3 })
+unit('bench-left-2-drawers-1', 'main-lab', 'Drawer unit (island bench 1)', 'drawer_unit', 10.85, -0.7, 270, [0.5, 0.55, 0.75], { drawers: 4 })
+unit('bench-left-2-drawers-2', 'main-lab', 'Drawer unit (island bench 2)', 'drawer_unit', 10.85, -1.3, 270, [0.5, 0.55, 0.75], { drawers: 4 })
+
 // ---- Right side, after Room 3: salts cabinet, two benches, then cold storage outside the microscopy room ----
 unit('salts-buffers', 'main-lab', 'Salts & buffers cabinet', 'cabinet', 8.1, 4.8, 90, [1.0, 0.5, 2.0], { shelves: 5 })
 unit('bench-right-1', 'main-lab', 'Bench', 'bench', 8.95, 6.2, 270, [4.2, 0.7, 0.9])

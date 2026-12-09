@@ -6,8 +6,13 @@
 // 180 faces -z, 270 faces -x (back towards the entrance).
 import type { Item, Room, Rotation, Section, Snapshot, Unit, UnitType } from './types'
 
+// Spreads the layout out (rooms and spacing) without changing unit sizes. The positions below were
+// sketched at 1.0; raise this if things feel cramped.
+const SCALE = 1.3
+const sc = (v: number) => Math.round(v * SCALE * 100) / 100
+
 const room = (id: string, name: string, x: number, z: number, width: number, depth: number, color: string, partOf = ''): Room => ({
-  id, name, x, z, width, depth, color, partOf, version: 1,
+  id, name, x: sc(x), z: sc(z), width: sc(width), depth: sc(depth), color, partOf, version: 1,
 })
 
 const rooms: Room[] = [
@@ -37,7 +42,7 @@ function unit(
   spec: SectionSpec = {},
 ) {
   const [width, depth, height] = size
-  units.push({ id, roomId, name, type, x, z, rotation, width, depth, height, version: 1 })
+  units.push({ id, roomId, name, type, x: sc(x), z: sc(z), rotation, width, depth, height, version: 1 })
   let index = 1
   for (let i = 1; i <= (spec.shelves ?? 0); i++) {
     sections.push({ id: `${id}-s${i}`, unitId: id, kind: 'shelf', index: index++, label: spec.shelfLabels?.[i - 1] ?? `${spec.shelfLabel ?? 'Shelf'} ${i}`, version: 1 })

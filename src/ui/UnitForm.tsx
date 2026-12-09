@@ -7,6 +7,7 @@ import { useStore } from '@/data/store'
 import { UNIT_TYPES, type Rotation, type Section, type SectionKind, type Unit, type UnitType } from '@/data/types'
 import { TYPE_LABEL } from '@/scene/geometry'
 import { Field, Select, toNum } from './fields'
+import { confirmAction } from './confirm'
 
 /** Edit-mode settings for one unit: name, type, room, size, rotation, delete. */
 export function UnitForm({ unit }: { unit: Unit }) {
@@ -51,7 +52,7 @@ export function UnitForm({ unit }: { unit: Unit }) {
     const msg = count
       ? `Delete “${unit.name}” and the ${count} item(s) stored in it? This cannot be undone.`
       : `Delete “${unit.name}”?`
-    if (!confirm(msg)) return
+    if (!(await confirmAction(msg))) return
     await mutate({ type: 'delete', entity: 'units', id: unit.id })
   }
 
@@ -121,9 +122,9 @@ export function SectionsEditor({ unit, sections }: { unit: Unit; sections: Secti
     }
   }
 
-  const remove = (section: Section) => {
+  const remove = async (section: Section) => {
     const count = db.items.filter((i) => i.sectionId === section.id).length
-    if (count && !confirm(`“${section.label}” holds ${count} item(s). Delete it and its items?`)) return
+    if (count && !(await confirmAction(`“${section.label}” holds ${count} item(s). Delete it and its items?`))) return
     void mutate({ type: 'delete', entity: 'sections', id: section.id })
   }
 

@@ -18,7 +18,7 @@ type Grip = 'move' | 'w' | 'e' | 'n' | 's'
 
 /** A room: its own rectangle plus any extra pieces, walled along their joint outline. */
 export function Room({ room, pieces }: { room: RoomT; pieces: RoomT[] }) {
-  const editMode = useStore((s) => s.editMode)
+  const editing = useStore((s) => s.editMode && s.roomTool)
   const [preview, setPreview] = useState<{ id: string; rect: Rect } | null>(null)
   const parts = [room, ...pieces]
   const rects = parts.map((p) => (preview?.id === p.id ? preview.rect : roomRect(p, room)))
@@ -65,7 +65,7 @@ export function Room({ room, pieces }: { room: RoomT; pieces: RoomT[] }) {
           <meshStandardMaterial color="#c3cad3" />
         </mesh>
       ))}
-      {editMode &&
+      {editing &&
         parts.map((p, i) => (
           <Handles
             key={p.id + p.version}

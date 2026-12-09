@@ -16,12 +16,13 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
   const selected = useStore((s) => s.selectedUnitId === unit.id)
   const hovered = useStore((s) => s.hoveredUnitId === unit.id)
   const selectedSectionId = useStore((s) => (s.selectedUnitId === unit.id ? s.selectedSectionId : null))
-  const editMode = useStore((s) => s.editMode)
+  const editMode = useStore((s) => s.editMode && !s.roomTool)
+  const roomTool = useStore((s) => s.editMode && s.roomTool)
   const { select, setHover, mutate } = useStore.getState()
   const controls = useThree((s) => s.controls) as unknown as CameraControls | null
 
   const storage = isStorage(unit.type)
-  const interactive = storage || editMode
+  const interactive = (storage || editMode) && !roomTool
   const open = selected && storage
   const { width: w, depth: d, height: h } = unit
 
@@ -32,7 +33,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
   const hit = new THREE.Vector3()
 
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (!editMode || !selected || !e.ray.intersectPlane(floor, hit)) return
+    if (!editMode || !e.ray.intersectPlane(floor, hit)) return
     e.stopPropagation()
     ;(e.target as Element).setPointerCapture(e.pointerId)
     dragRef.current = { dx: room.x + unit.x - hit.x, dz: room.z + unit.z - hit.z, moved: false }
@@ -76,7 +77,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
         if (!interactive) return
         e.stopPropagation()
         setHover(unit.id)
-        document.body.style.cursor = editMode && selected ? 'grab' : 'pointer'
+        document.body.style.cursor = editMode ? 'grab' : 'pointer'
       }}
       onPointerOut={() => {
         setHover(null)

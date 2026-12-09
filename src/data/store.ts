@@ -17,6 +17,8 @@ interface State {
   selectedSectionId: string | null
   hoveredUnitId: string | null
   editMode: boolean
+  /** Edit mode sub-tool: room shapes (handles shown, cabinets not clickable). */
+  roomTool: boolean
   focus: FocusRequest | null
   authOpen: boolean
 
@@ -25,6 +27,7 @@ interface State {
   select: (unitId: string | null, sectionId?: string | null, fly?: boolean) => void
   setHover: (unitId: string | null) => void
   setEditMode: (on: boolean) => void
+  setRoomTool: (on: boolean) => void
   flyTo: (kind: FocusRequest['kind'], id?: string) => void
   showToast: (text: string, tone?: 'info' | 'error') => void
   submitAuth: (who: string, passcode: string) => void
@@ -44,6 +47,7 @@ export const useStore = create<State>()((set, get) => ({
   selectedSectionId: null,
   hoveredUnitId: null,
   editMode: false,
+  roomTool: false,
   focus: null,
   authOpen: false,
 
@@ -118,7 +122,11 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   setEditMode(on) {
-    set({ editMode: on })
+    set({ editMode: on, roomTool: false })
+  },
+
+  setRoomTool(on) {
+    set(on ? { roomTool: true, selectedUnitId: null, selectedSectionId: null, hoveredUnitId: null } : { roomTool: false })
   },
 
   flyTo(kind, id) {

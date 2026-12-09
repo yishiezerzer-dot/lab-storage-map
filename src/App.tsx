@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { startSync, useStore } from '@/data/store'
 import { LabScene } from '@/scene/LabScene'
 import { AuthDialog, EmptyState, Toast, Toolbar } from '@/ui/Chrome'
+import { ConfirmHost } from '@/ui/confirm'
 import { SearchBar } from '@/ui/SearchBar'
 import { UnitPanel } from '@/ui/UnitPanel'
 
@@ -36,6 +37,7 @@ export default function App() {
       <EmptyState />
       <AuthDialog />
       <Toast />
+      <ConfirmHost />
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { useStore } from '@/data/store'
 import type { Item } from '@/data/types'
 import { locationPath } from '@/lib/search'
 import { Field, Select, toNum } from './fields'
+import { confirmAction } from './confirm'
 
 export type ItemDraft = { item?: Item; sectionId: string }
 
@@ -50,7 +51,7 @@ export function ItemDialog({ draft, onClose }: { draft: ItemDraft; onClose: () =
   }
 
   const remove = async () => {
-    if (!existing || !confirm(`Remove “${existing.name}” from the inventory?`)) return
+    if (!existing || !(await confirmAction(`Remove “${existing.name}” from the inventory?`))) return
     setBusy(true)
     const ok = await mutate({ type: 'delete', entity: 'items', id: existing.id })
     setBusy(false)

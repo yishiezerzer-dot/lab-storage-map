@@ -14,8 +14,9 @@ import { RoomsDialog } from './RoomsDialog'
 
 export function Toolbar() {
   const editMode = useStore((s) => s.editMode)
+  const roomTool = useStore((s) => s.roomTool)
   const [roomsOpen, setRoomsOpen] = useState(false)
-  const { setEditMode, flyTo } = useStore.getState()
+  const { setEditMode, setRoomTool, flyTo } = useStore.getState()
 
   return (
     <div className="flex items-center gap-2">
@@ -25,7 +26,12 @@ export function Toolbar() {
           <Button variant="outline" className="h-11 rounded-xl bg-white/95 shadow-md" onClick={addUnit}>
             <Plus /> <span className="hidden sm:inline">Unit</span>
           </Button>
-          <Button variant="outline" className="h-11 rounded-xl bg-white/95 shadow-md" onClick={() => setRoomsOpen(true)}>
+          <Button
+            variant="outline"
+            aria-pressed={roomTool}
+            className={`h-11 rounded-xl shadow-md ${roomTool ? 'bg-blue-50 text-blue-700 ring-2 ring-blue-500' : 'bg-white/95'}`}
+            onClick={() => setRoomTool(!roomTool)}
+          >
             <SquareDashed /> <span className="hidden sm:inline">Rooms</span>
           </Button>
         </>
@@ -48,6 +54,19 @@ export function Toolbar() {
         <span className="hidden sm:inline">{editMode ? 'Editing' : 'Edit'}</span>
       </Button>
       {roomsOpen && <RoomsDialog onClose={() => setRoomsOpen(false)} />}
+      {editMode && roomTool && (
+        <div className="fixed inset-x-3 bottom-3 z-20 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl bg-white/95 p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
+          <p className="min-w-[200px] flex-1">
+            <b>Room shapes:</b> drag a blue ball to move a room, a blue bar to resize it.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => setRoomsOpen(true)}>
+            Exact sizes &amp; pieces
+          </Button>
+          <Button size="sm" onClick={() => setRoomTool(false)}>
+            Done
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -55,7 +74,7 @@ export function Toolbar() {
 /** New unit near the middle of the selected unit's room (or the first room), then select it. */
 async function addUnit() {
   const { db, selectedUnitId, mutate, select } = useStore.getState()
-  const roomId = db.units.find((u) => u.id === selectedUnitId)?.roomId ?? db.rooms[0]?.id
+  const roomId = db.units.find((u) => u.id === selectedUnitId)?.roomId ?? db.rooms.find((r) => !r.partOf)?.id
   const room = db.rooms.find((r) => r.id === roomId)
   if (!room) return
   const id = newId('unit')

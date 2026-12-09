@@ -44,6 +44,7 @@ export function UnitPanel() {
       </header>
 
       <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
+        {editMode && <UnitForm key={unit.id + unit.version} unit={unit} />}
 
         {storage && (
           <div className="mt-2 space-y-1.5">
@@ -66,7 +67,6 @@ export function UnitPanel() {
             )}
           </div>
         )}
-        {editMode && <UnitForm key={unit.id + unit.version} unit={unit} />}
         {editMode && storage && <SectionsEditor unit={unit} sections={sections} />}
       </div>
 

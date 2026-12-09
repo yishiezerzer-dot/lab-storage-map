@@ -8,6 +8,7 @@ import { useStore } from '@/data/store'
 import type { Room } from '@/data/types'
 import { roomsBounds } from '@/scene/geometry'
 import { Field, toNum } from './fields'
+import { confirmAction } from './confirm'
 
 /** Edit mode: rooms are rectangles, optionally joined with extra pieces into L or T shapes. */
 export function RoomsDialog({ onClose }: { onClose: () => void }) {
@@ -84,7 +85,7 @@ function RoomRow({ room, pieceNo }: { room: Room; pieceNo?: number }) {
       record: { id: newId('piece'), name: '', x: 0, z: room.depth, width: Math.min(2, room.width), depth: 2, color: room.color, partOf: room.id },
     })
 
-  const remove = () => {
+  const remove = async () => {
     const units = db.units.filter((u) => u.roomId === room.id).length
     const pieces = db.rooms.filter((r) => r.partOf === room.id).length
     const extra = [units && `its ${units} unit(s) and everything stored in them`, pieces && `${pieces} extra piece(s)`]
@@ -95,7 +96,7 @@ function RoomRow({ room, pieceNo }: { room: Room; pieceNo?: number }) {
       : extra
         ? `Delete “${room.name}” with ${extra}? This cannot be undone.`
         : `Delete “${room.name}”?`
-    if (confirm(msg)) void mutate({ type: 'delete', entity: 'rooms', id: room.id })
+    if (await confirmAction(msg)) void mutate({ type: 'delete', entity: 'rooms', id: room.id })
   }
 
   return (

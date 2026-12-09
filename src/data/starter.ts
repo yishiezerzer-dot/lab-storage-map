@@ -23,7 +23,7 @@ const rooms: Room[] = [
 const units: Unit[] = []
 const sections: Section[] = []
 
-type SectionSpec = { shelves?: number; drawers?: number; shelfLabel?: string; drawerLabel?: string }
+type SectionSpec = { shelves?: number; drawers?: number; shelfLabel?: string; drawerLabel?: string; shelfLabels?: string[] }
 
 function unit(
   id: string,
@@ -40,7 +40,7 @@ function unit(
   units.push({ id, roomId, name, type, x, z, rotation, width, depth, height, version: 1 })
   let index = 1
   for (let i = 1; i <= (spec.shelves ?? 0); i++) {
-    sections.push({ id: `${id}-s${i}`, unitId: id, kind: 'shelf', index: index++, label: `${spec.shelfLabel ?? 'Shelf'} ${i}`, version: 1 })
+    sections.push({ id: `${id}-s${i}`, unitId: id, kind: 'shelf', index: index++, label: spec.shelfLabels?.[i - 1] ?? `${spec.shelfLabel ?? 'Shelf'} ${i}`, version: 1 })
   }
   for (let i = 1; i <= (spec.drawers ?? 0); i++) {
     sections.push({ id: `${id}-d${i}`, unitId: id, kind: 'drawer', index: index++, label: `${spec.drawerLabel ?? 'Drawer'} ${i}`, version: 1 })
@@ -50,14 +50,28 @@ function unit(
 // Main-lab units are positioned from the corridor's corner (world x 0, z 4): world z = 4 + z.
 const hood: SectionSpec = { shelves: 1, shelfLabel: 'Work surface', drawers: 2, drawerLabel: 'Solvent drawer' }
 
-// ---- Left area, near the entrance: glovebox, then the amino acids cabinet on the left wall ----
-unit('glovebox', 'main-lab', 'Glovebox', 'glovebox', 3.95, -2.1, 90, [1.8, 0.9, 1.9], { shelves: 1, shelfLabel: 'Chamber' })
-unit('amino-acids', 'main-lab', 'Amino & hydroxy acids cabinet', 'cabinet', 5.0, -3.7, 0, [1.0, 0.5, 2.0], { shelves: 5 })
-unit('oven', 'main-lab', 'Oven', 'other', 6.4, -3.6, 0, [0.8, 0.6, 0.9])
-unit('grubbs-desiccator', 'main-lab', 'Grubbs desiccator', 'cabinet', 6.4, -2.4, 0, [1.2, 0.6, 1.0], { shelves: 3 })
+// ---- Glovebox alcove (photo, 2026-12-09): first opening on the left, world x 3.5-6.6, z 0-3.6 ----
+// Left wall (entrance side): glovebox on its table, mobile drawer unit in front of it.
+unit('glovebox', 'main-lab', 'Glovebox', 'glovebox', 3.9, -2.0, 90, [2.0, 0.8, 1.9], { shelves: 1, shelfLabel: 'Chamber' })
+unit('glovebox-drawers', 'main-lab', 'Drawer unit (by the glovebox)', 'drawer_unit', 3.8, -0.65, 90, [0.5, 0.55, 0.75], { drawers: 3 })
+// Back wall (the lab's left wall): low cupboard with the 2 desiccators on top, stacked ovens, drawers under the bench.
+unit('amino-acids', 'main-lab', 'Amino & hydroxy acids cupboard + desiccators', 'cabinet', 4.2, -3.7, 0, [1.2, 0.6, 1.5], {
+  shelves: 4,
+  shelfLabels: ['Desiccator 1 (on top)', 'Desiccator 2 (on top)', 'Cupboard shelf 1', 'Cupboard shelf 2'],
+})
+unit('ovens', 'main-lab', 'Ovens (2, stacked)', 'cabinet', 5.2, -3.67, 0, [0.7, 0.65, 1.65], { shelves: 2, shelfLabels: ['Upper oven', 'Lower oven'] })
+unit('bench-printer', 'main-lab', 'Bench (3D printer, rotavap)', 'bench', 5.72, -3.6, 0, [1.75, 0.8, 0.9])
+unit('bench-printer-drawers', 'main-lab', 'Drawer unit (under the bench)', 'drawer_unit', 5.85, -3.7, 0, [0.5, 0.55, 0.75], { drawers: 4 })
+unit('corner-shelves', 'main-lab', 'Open shelves (corner, above bench)', 'wall_cabinet', 6.3, -3.82, 0, [0.6, 0.35, 2.2], { shelves: 3 })
+// Right wall: one fume hood facing the glovebox, drawers underneath.
+unit('fume-hood-1', 'main-lab', 'Fume hood 1 (glovebox alcove)', 'fume_hood', 6.15, -2.15, 270, [1.5, 0.9, 2.3], {
+  shelves: 1,
+  shelfLabel: 'Work surface',
+  drawers: 4,
+  drawerLabel: 'Solvent drawer',
+})
 
-// ---- Fume hood bay: two pairs facing each other ----
-unit('fume-hood-1', 'main-lab', 'Fume hood 1', 'fume_hood', 7.6, -3.25, 90, [1.5, 0.9, 2.3], hood)
+// ---- Further along the left side (not yet checked against photos) ----
 unit('fume-hood-2', 'main-lab', 'Fume hood 2', 'fume_hood', 7.6, -1.35, 90, [1.5, 0.9, 2.3], hood)
 unit('fume-hood-3', 'main-lab', 'Fume hood 3', 'fume_hood', 9.9, -3.1, 270, [1.5, 0.9, 2.3], hood)
 unit('fume-hood-4', 'main-lab', 'Fume hood 4', 'fume_hood', 9.9, -1.4, 270, [1.5, 0.9, 2.3], hood)
@@ -106,8 +120,8 @@ function item(sectionId: string, name: string, quantity: number, unitLabel: stri
   })
 }
 
-item('amino-acids-s1', 'Glycine', 2, 'bottles', 'Amino acid')
-item('amino-acids-s2', 'L-Serine', 1, 'bottles', 'Amino acid')
+item('amino-acids-s3', 'Glycine', 2, 'bottles', 'Amino acid')
+item('amino-acids-s3', 'L-Serine', 1, 'bottles', 'Amino acid')
 item('amino-acids-s4', 'Glycolic acid', 1, 'bottles', 'Hydroxy acid')
 item('amino-acids-s4', 'Lactic acid', 1, 'bottles', 'Hydroxy acid')
 item('salts-buffers-s2', 'Sodium chloride', 3, 'bottles', 'Salt')

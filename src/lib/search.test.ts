@@ -17,7 +17,7 @@ describe('search', () => {
   it('finds an item with its full location', () => {
     const [hit] = search(db, 'glycine')
     expect(hit.kind).toBe('item')
-    expect(hit.path).toBe('Main lab › Amino & hydroxy acids cabinet › Shelf 1')
+    expect(hit.path).toBe('Main lab › Amino & hydroxy acids cupboard + desiccators › Cupboard shelf 1')
   })
 
   it('requires every word and matches across name and location', () => {

@@ -107,8 +107,9 @@ unit('cryocube', 'main-lab', 'Eppendorf CryoCube (−80 °C)', 'freezer', 11.05,
 // the LEFT wall is x = 6.11 and the RIGHT wall is x = 0. U of benches around the room.
 const R3W = 6.11
 const R3D = 7.41
-// Left wall: -20 freezer by the door, autoclave, then the freeze-dryer bench with wall cabinets above.
-place('freezer-20', 'room-3', 'Freezer (−20 °C)', 'freezer', R3W - 0.38, 0.5, 270, [0.7, 0.75, 1.8], { drawers: 4 })
+// Door wall: the -20 freezer just left of the door, facing into the room.
+place('freezer-20', 'room-3', 'Freezer (−20 °C)', 'freezer', 5.6, 0.4, 0, [0.7, 0.75, 1.8], { drawers: 4 })
+// Left wall: autoclave, then the freeze-dryer bench with wall cabinets above.
 place('autoclave', 'room-3', 'Autoclave', 'other', R3W - 0.38, 1.4, 270, [0.75, 0.75, 1.0])
 place('bench-r3-left', 'room-3', 'Bench (freeze dryer)', 'bench', R3W - 0.38, 4.4, 270, [4.5, 0.75, 0.9])
 place('freeze-dryer', 'room-3', 'Freeze dryer', 'instrument', R3W - 0.4, 2.75, 270, [0.7, 0.6, 0.45])

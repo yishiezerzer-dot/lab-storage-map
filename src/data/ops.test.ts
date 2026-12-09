@@ -108,3 +108,57 @@ describe('mockApi', () => {
     expect((await api.fetchAll()).units.length).toBe(starterSnapshot().units.length)
   })
 })
+
+describe('room pieces and batches', () => {
+  const db = starterSnapshot()
+  const room = db.rooms.find((r) => r.id === 'microscopy')!
+  const unit = db.units.find((u) => u.roomId === 'microscopy')!
+  const withPiece = applyOp(
+    db,
+    { type: 'upsert', entity: 'rooms', record: { id: 'pc', name: '', x: 0, z: 5, width: 2, depth: 2, color: '', partOf: room.id } },
+    'Dana',
+    'now',
+  ).db
+
+  it('applies every edit in a batch together', () => {
+    const out = applyOp(
+      withPiece,
+      {
+        type: 'batch',
+        ops: [
+          { type: 'upsert', entity: 'rooms', record: { ...room, x: 15, width: 5.8 } },
+          { type: 'upsert', entity: 'units', record: { ...unit, x: unit.x + 1 } },
+        ],
+      },
+      'Dana',
+      'now',
+    )
+    expect(out.db.rooms.find((r) => r.id === room.id)!.x).toBe(15)
+    expect(out.db.units.find((u) => u.id === unit.id)!.x).toBe(unit.x + 1)
+    expect(out.log).toHaveLength(2)
+  })
+
+  it('refuses the whole batch if one edit conflicts', () => {
+    const stale = { ...unit, version: 99, x: 0 }
+    expect(() =>
+      applyOp(
+        withPiece,
+        {
+          type: 'batch',
+          ops: [
+            { type: 'upsert', entity: 'rooms', record: { ...room, x: 15 } },
+            { type: 'upsert', entity: 'units', record: stale },
+          ],
+        },
+        'Dana',
+        'now',
+      ),
+    ).toThrow(OpError)
+    expect(withPiece.rooms.find((r) => r.id === room.id)!.x).toBe(room.x)
+  })
+
+  it('deletes a room together with its extra pieces', () => {
+    const out = applyOp(withPiece, { type: 'delete', entity: 'rooms', id: room.id }, 'Dana', 'now').db
+    expect(out.rooms.some((r) => r.id === 'pc' || r.id === room.id)).toBe(false)
+  })
+})

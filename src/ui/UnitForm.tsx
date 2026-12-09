@@ -70,7 +70,7 @@ export function UnitForm({ unit }: { unit: Unit }) {
             <Select value={type} onChange={(v) => setType(v as UnitType)} options={UNIT_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
           </Field>
           <Field label="Room">
-            <Select value={roomId} onChange={setRoomId} options={db.rooms.map((r) => ({ value: r.id, label: r.name }))} />
+            <Select value={roomId} onChange={setRoomId} options={db.rooms.filter((r) => !r.partOf).map((r) => ({ value: r.id, label: r.name }))} />
           </Field>
         </div>
         <div className="grid grid-cols-3 gap-2.5">

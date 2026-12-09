@@ -12,7 +12,7 @@
  */
 
 var TABS = {
-  rooms: ['id', 'name', 'x', 'z', 'width', 'depth', 'color', 'version'],
+  rooms: ['id', 'name', 'x', 'z', 'width', 'depth', 'color', 'partOf', 'version'],
   units: ['id', 'roomId', 'name', 'type', 'x', 'z', 'rotation', 'width', 'depth', 'height', 'version'],
   sections: ['id', 'unitId', 'kind', 'index', 'label', 'version'],
   items: ['id', 'sectionId', 'name', 'quantity', 'unit', 'category', 'notes', 'isExample', 'updatedBy', 'updatedAt', 'version'],
@@ -206,6 +206,7 @@ function applyOp(db, op, who, now) {
     var entity = op.entity;
     var ids = {};
     ids[op.id] = true;
+    if (op.entity === 'rooms') next.rooms.forEach(function (r) { if (r.partOf === op.id) ids[r.id] = true; });
     while (entity) {
       var removing = ids;
       next[entity] = next[entity].filter(function (r) { return !removing[r.id]; });
@@ -242,6 +243,19 @@ function applyOp(db, op, who, now) {
     });
     note('loadStarter', 'all', '', op.data.units.length + ' units, ' + op.data.items.length + ' items');
     return { db: next, log: log };
+  }
+
+  if (op.type === 'batch') {
+    if (!Array.isArray(op.ops) || op.ops.some(function (o) { return !o || o.type === 'batch' || o.type === 'loadStarter'; })) {
+      throw opError_('invalid', 'A batch holds upserts, deletes and adjusts only');
+    }
+    var curDb = next;
+    op.ops.forEach(function (o) {
+      var out = applyOp(curDb, o, who, now);
+      curDb = out.db;
+      log = log.concat(out.log);
+    });
+    return { db: curDb, log: log };
   }
 
   throw opError_('invalid', 'Unknown operation');

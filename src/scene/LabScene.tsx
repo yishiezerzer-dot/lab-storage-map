@@ -31,9 +31,11 @@ export function LabScene() {
         fadeDistance={70}
         fadeStrength={1.5}
       />
-      {db.rooms.map((room) => (
-        <Room key={room.id} room={room} />
-      ))}
+      {db.rooms
+        .filter((room) => !room.partOf)
+        .map((room) => (
+          <Room key={room.id} room={room} pieces={db.rooms.filter((p) => p.partOf === room.id)} />
+        ))}
       {db.units.map((unit) => {
         const room = rooms.get(unit.roomId)
         return room ? <StorageUnit key={unit.id} unit={unit} room={room} sections={db.sections} /> : null

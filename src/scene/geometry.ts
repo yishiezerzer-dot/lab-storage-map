@@ -93,14 +93,64 @@ export function slotLayout(unit: Unit, sections: Section[]): SlotLayout[] {
 }
 
 /** Bounding box of all rooms, for the overview camera. */
+export interface Rect {
+  x: number
+  z: number
+  w: number
+  d: number
+}
+
+/** World rectangle of a room, or of an extra piece (whose x, z are relative to its room). */
+export function roomRect(room: Room, parent?: Room): Rect {
+  const ox = room.partOf && parent ? parent.x : 0
+  const oz = room.partOf && parent ? parent.z : 0
+  return { x: ox + room.x, z: oz + room.z, w: room.width, d: room.depth }
+}
+
+export function worldRects(rooms: Room[]): Rect[] {
+  const byId = new Map(rooms.map((r) => [r.id, r]))
+  return rooms.map((r) => roomRect(r, byId.get(r.partOf)))
+}
+
 export function roomsBounds(rooms: Room[]) {
   if (rooms.length === 0) return { minX: 0, maxX: 10, minZ: 0, maxZ: 6 }
+  const rects = worldRects(rooms)
   return {
-    minX: Math.min(...rooms.map((r) => r.x)),
-    maxX: Math.max(...rooms.map((r) => r.x + r.width)),
-    minZ: Math.min(...rooms.map((r) => r.z)),
-    maxZ: Math.max(...rooms.map((r) => r.z + r.depth)),
+    minX: Math.min(...rects.map((r) => r.x)),
+    maxX: Math.max(...rects.map((r) => r.x + r.w)),
+    minZ: Math.min(...rects.map((r) => r.z)),
+    maxZ: Math.max(...rects.map((r) => r.z + r.d)),
   }
+}
+
+/** Wall segments [x1, z1, x2, z2] along the outline of joined rectangles: no walls where pieces meet. */
+export function outlineWalls(rects: Rect[]): [number, number, number, number][] {
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6
+  const uniq = (vs: number[]) => [...new Set(vs.map(r6))].sort((a, b) => a - b)
+  const inside = (px: number, pz: number) => rects.some((r) => px > r.x && px < r.x + r.w && pz > r.z && pz < r.z + r.d)
+  const xs = uniq(rects.flatMap((r) => [r.x, r.x + r.w]))
+  const zs = uniq(rects.flatMap((r) => [r.z, r.z + r.d]))
+  const e = 1e-4
+  const out: [number, number, number, number][] = []
+  const add = (seg: [number, number, number, number]) => {
+    const last = out[out.length - 1]
+    // Join with the previous segment when it continues it in a straight line.
+    if (last && last[2] === seg[0] && last[3] === seg[1] && (last[1] === seg[3] || last[0] === seg[2])) {
+      last[2] = seg[2]
+      last[3] = seg[3]
+    } else out.push(seg)
+  }
+  for (const z of zs)
+    for (let i = 0; i < xs.length - 1; i++) {
+      const m = (xs[i] + xs[i + 1]) / 2
+      if (inside(m, z - e) !== inside(m, z + e)) add([xs[i], z, xs[i + 1], z])
+    }
+  for (const x of xs)
+    for (let i = 0; i < zs.length - 1; i++) {
+      const m = (zs[i] + zs[i + 1]) / 2
+      if (inside(x - e, m) !== inside(x + e, m)) add([x, zs[i], x, zs[i + 1]])
+    }
+  return out
 }
 
 export const snap = (v: number, step = 0.1) => Math.round(v / step) * step

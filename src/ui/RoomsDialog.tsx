@@ -9,7 +9,7 @@ import type { Room } from '@/data/types'
 import { roomsBounds } from '@/scene/geometry'
 import { Field, toNum } from './fields'
 
-/** Edit mode: rooms are rectangles; set name, corner position and size in metres. */
+/** Edit mode: rooms are rectangles, optionally joined with extra pieces into L or T shapes. */
 export function RoomsDialog({ onClose }: { onClose: () => void }) {
   const rooms = useStore((s) => s.db.rooms)
   const { mutate } = useStore.getState()
@@ -19,7 +19,7 @@ export function RoomsDialog({ onClose }: { onClose: () => void }) {
     void mutate({
       type: 'upsert',
       entity: 'rooms',
-      record: { id: newId('room'), name: 'New room', x: +(b.maxX + 0.5).toFixed(1), z: 0, width: 4, depth: 4, color: '#eef1f4' },
+      record: { id: newId('room'), name: 'New room', x: +(b.maxX + 0.5).toFixed(1), z: 0, width: 4, depth: 4, color: '#eef1f4', partOf: '' },
     })
   }
 
@@ -29,13 +29,24 @@ export function RoomsDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Rooms</DialogTitle>
           <DialogDescription>
-            Positions are in metres from the main entrance: X runs down the main lab, Z across it.
+            Easiest: close this and drag the blue handles on the map. The ball moves a room, the bars resize
+            it. Here you can type exact metres (X runs down the main lab from the entrance, Z across it) and
+            add pieces to make L or T shapes.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          {rooms.map((room) => (
-            <RoomRow key={room.id + room.version} room={room} />
-          ))}
+          {rooms
+            .filter((r) => !r.partOf)
+            .map((room) => (
+              <div key={room.id} className="grid gap-2">
+                <RoomRow key={room.id + room.version} room={room} />
+                {rooms
+                  .filter((p) => p.partOf === room.id)
+                  .map((p, i) => (
+                    <RoomRow key={p.id + p.version} room={p} pieceNo={i + 1} />
+                  ))}
+              </div>
+            ))}
         </div>
         <Button variant="outline" onClick={add}>
           <Plus /> Add room
@@ -45,7 +56,7 @@ export function RoomsDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function RoomRow({ room }: { room: Room }) {
+function RoomRow({ room, pieceNo }: { room: Room; pieceNo?: number }) {
   const db = useStore((s) => s.db)
   const { mutate } = useStore.getState()
   const [v, setV] = useState({
@@ -66,20 +77,39 @@ function RoomRow({ room }: { room: Room }) {
   }
   const dirty = (['name', 'x', 'z', 'width', 'depth'] as const).some((k) => next[k] !== room[k])
 
+  const addPiece = () =>
+    void mutate({
+      type: 'upsert',
+      entity: 'rooms',
+      record: { id: newId('piece'), name: '', x: 0, z: room.depth, width: Math.min(2, room.width), depth: 2, color: room.color, partOf: room.id },
+    })
+
   const remove = () => {
     const units = db.units.filter((u) => u.roomId === room.id).length
-    const msg = units
-      ? `Delete “${room.name}” with its ${units} unit(s) and everything stored in them? This cannot be undone.`
-      : `Delete “${room.name}”?`
+    const pieces = db.rooms.filter((r) => r.partOf === room.id).length
+    const extra = [units && `its ${units} unit(s) and everything stored in them`, pieces && `${pieces} extra piece(s)`]
+      .filter(Boolean)
+      .join(' and ')
+    const msg = pieceNo
+      ? `Remove piece ${pieceNo} of this room?`
+      : extra
+        ? `Delete “${room.name}” with ${extra}? This cannot be undone.`
+        : `Delete “${room.name}”?`
     if (confirm(msg)) void mutate({ type: 'delete', entity: 'rooms', id: room.id })
   }
 
   return (
-    <div className="rounded-xl border border-slate-200 p-3">
+    <div className={pieceNo ? 'ml-5 rounded-xl border border-dashed border-slate-300 p-3' : 'rounded-xl border border-slate-200 p-3'}>
       <div className="flex items-end gap-2">
-        <Field label="Name" className="flex-1">
-          <Input value={v.name} onChange={set('name')} />
-        </Field>
+        {pieceNo ? (
+          <p className="flex-1 text-sm text-slate-600">
+            Piece {pieceNo} <span className="text-slate-400">· X/Z measured from the room's corner</span>
+          </p>
+        ) : (
+          <Field label="Name" className="flex-1">
+            <Input value={v.name} onChange={set('name')} />
+          </Field>
+        )}
         <Button variant="ghost" size="icon" aria-label={`Delete ${room.name}`} onClick={remove}>
           <Trash2 />
         </Button>
@@ -98,11 +128,18 @@ function RoomRow({ room }: { room: Room }) {
           <Input inputMode="decimal" value={v.depth} onChange={set('depth')} />
         </Field>
       </div>
-      {dirty && (
-        <Button size="sm" className="mt-2" onClick={() => void mutate({ type: 'upsert', entity: 'rooms', record: next })}>
-          Save room
-        </Button>
-      )}
+      <div className="mt-2 flex gap-2">
+        {dirty && (
+          <Button size="sm" onClick={() => void mutate({ type: 'upsert', entity: 'rooms', record: next })}>
+            Save {pieceNo ? 'piece' : 'room'}
+          </Button>
+        )}
+        {!pieceNo && (
+          <Button size="sm" variant="outline" onClick={addPiece}>
+            <Plus /> Add piece (L/T shape)
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

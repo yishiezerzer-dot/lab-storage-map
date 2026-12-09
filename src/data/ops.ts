@@ -9,12 +9,14 @@ export type OpRecord = { id: string } & (Partial<Room> | Partial<Unit> | Partial
 export type Op =
   /** Create (no existing id) or update (record.version must equal the stored version). */
   | { type: 'upsert'; entity: Entity; record: OpRecord }
-  /** Delete with cascade: room > units > sections > items. */
+  /** Delete with cascade: room (and its extra pieces) > units > sections > items. */
   | { type: 'delete'; entity: Entity; id: string }
   /** Change an item's quantity by a delta, so simultaneous +/- from two people both count. */
   | { type: 'adjust'; id: string; delta: number }
   /** Fill an empty Sheet. Refused if anything is already there. */
   | { type: 'loadStarter'; data: Snapshot }
+  /** Several edits applied together or not at all (a room resize plus the shifts that keep its cabinets in place). */
+  | { type: 'batch'; ops: Op[] }
 
 export type ErrorCode = 'conflict' | 'bad_passcode' | 'not_found' | 'not_empty' | 'invalid' | 'server'
 
@@ -96,6 +98,7 @@ export function applyOp(db: Snapshot, op: Op, who: string, now: string): { db: S
     // Collect the ids to remove at each level, walking down the hierarchy.
     let entity: Entity | undefined = op.entity
     let ids = new Set([op.id])
+    if (op.entity === 'rooms') for (const r of rows('rooms')) if (r.partOf === op.id) ids.add(r.id)
     while (entity) {
       const current: Entity = entity
       const removing = ids
@@ -131,6 +134,19 @@ export function applyOp(db: Snapshot, op: Op, who: string, now: string): { db: S
     return { db: next, log }
   }
 
+  if (op.type === 'batch') {
+    if (!Array.isArray(op.ops) || op.ops.some((o) => !o || o.type === 'batch' || o.type === 'loadStarter')) {
+      throw new OpError('invalid', 'A batch holds upserts, deletes and adjusts only')
+    }
+    let cur = next
+    for (const o of op.ops) {
+      const out = applyOp(cur, o, who, now)
+      cur = out.db
+      log.push(...out.log)
+    }
+    return { db: cur, log }
+  }
+
   throw new OpError('invalid', 'Unknown operation')
 }
 
@@ -158,6 +174,7 @@ export function normalizeSnapshot(raw: Partial<Record<Entity, Record<string, unk
       width: num(r.width, 4),
       depth: num(r.depth, 4),
       color: str(r.color) || '#eef1f4',
+      partOf: str(r.partOf),
       version: num(r.version, 1),
     })),
     units: rows('units').map((r) => ({

@@ -31,7 +31,7 @@ export function LabelLayer() {
   const hovered = useStore((s) => s.hoveredUnitId)
   const selected = useStore((s) => s.selectedUnitId)
 
-  const labels: { id: string; text: string; pos: Vec3; kind: 'room' | 'unit' }[] = db.rooms.map((r) => ({
+  const labels: { id: string; text: string; pos: Vec3; kind: 'room' | 'unit' }[] = db.rooms.filter((r) => !r.partOf).map((r) => ({
     id: 'room:' + r.id,
     text: r.name,
     pos: [r.x + r.width / 2, 0.02, r.z + r.depth / 2],

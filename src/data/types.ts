@@ -37,6 +37,9 @@ export interface Room {
   width: number // along x
   depth: number // along z
   color: string
+  /** '' for a room. Otherwise the id of the room this rectangle extends (L/T shapes); x, z are then
+   *  relative to that room's corner, so moving the room moves its whole shape. */
+  partOf: string
   version: number
 }
 

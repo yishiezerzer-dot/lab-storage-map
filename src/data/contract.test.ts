@@ -26,6 +26,16 @@ function runAll(apply: Apply, start: Snapshot, ops: Op[]) {
 }
 
 const unit = starterSnapshot().units.find((u) => u.id === 'amino-acids')!
+const micro = starterSnapshot().rooms.find((r) => r.id === 'microscopy')!
+const cab = starterSnapshot().units.find((u) => u.roomId === 'microscopy')!
+const piece = { id: 'pc', name: '', x: 0, z: 5, width: 2, depth: 2, color: '#fff', partOf: 'microscopy' }
+const grow: Op = {
+  type: 'batch',
+  ops: [
+    { type: 'upsert', entity: 'rooms', record: { ...micro, x: 15.5, width: 5.3 } },
+    { type: 'upsert', entity: 'units', record: { ...cab, x: cab.x + 0.5 } },
+  ],
+}
 
 const scenarios: [string, Snapshot, Op[]][] = [
   ['starter load, then refuse a second load', emptySnapshot(), [
@@ -48,6 +58,13 @@ const scenarios: [string, Snapshot, Op[]][] = [
     { type: 'delete', entity: 'sections', id: 'amino-acids-s4' },
     { type: 'delete', entity: 'units', id: 'salts-buffers' },
     { type: 'delete', entity: 'rooms', id: 'microscopy' },
+    { type: 'delete', entity: 'rooms', id: 'microscopy' },
+  ]],
+  ['room pieces, batches, deleting a room with its pieces', starterSnapshot(), [
+    { type: 'upsert', entity: 'rooms', record: piece },
+    grow,
+    grow, // stale versions: the whole batch is refused
+    { type: 'batch', ops: [{ type: 'loadStarter', data: starterSnapshot() }] },
     { type: 'delete', entity: 'rooms', id: 'microscopy' },
   ]],
 ]

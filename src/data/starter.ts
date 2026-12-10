@@ -196,7 +196,7 @@ function item(
   quantity: number,
   unitLabel: string,
   category: string,
-  chem: { smiles?: string; cas?: string } = {},
+  extra: Partial<Item> = {},
 ) {
   items.push(
     makeItem({
@@ -206,7 +206,7 @@ function item(
       quantity,
       unit: unitLabel,
       category,
-      ...chem,
+      ...extra,
       isExample: true,
       createdBy: 'starter',
       updatedBy: 'starter',
@@ -214,7 +214,7 @@ function item(
   )
 }
 
-item('amino-acids-s3', 'Glycine', 2, 'bottles', 'Amino acid', { smiles: 'NCC(=O)O', cas: '56-40-6' })
+item('amino-acids-s3', 'Glycine', 2, 'bottles', 'Amino acid', { smiles: 'NCC(=O)O', cas: '56-40-6', minQuantity: 3, supplier: 'Sigma-Aldrich' })
 item('amino-acids-s3', 'L-Serine', 1, 'bottles', 'Amino acid', { smiles: 'N[C@@H](CO)C(=O)O', cas: '56-45-1' })
 item('amino-acids-s4', 'Glycolic acid', 1, 'bottles', 'Hydroxy acid', { smiles: 'OCC(=O)O', cas: '79-14-1' })
 item('amino-acids-s4', 'Lactic acid', 1, 'bottles', 'Hydroxy acid', { smiles: 'CC(O)C(=O)O', cas: '50-21-5' })
@@ -231,7 +231,8 @@ item('glass-fridge-s2', 'Buffer stocks (4 °C)', 4, 'bottles', 'Buffer')
 item('cryocube-s1', 'Sample rack A', 1, 'racks', 'Samples')
 item('micro-cabinet-1-s1', 'Pipette tips 10 µL', 8, 'boxes', 'Tips')
 item('micro-cabinet-1-s2', 'Pipette tips 200 µL', 10, 'boxes', 'Tips')
-item('micro-cabinet-1-s3', 'Pipette tips 1000 µL', 6, 'boxes', 'Tips')
+item('micro-cabinet-1-s3', 'Pipette tips 1000 µL', 6, 'boxes', 'Tips', { minQuantity: 8 })
+item('amino-acids-s4', 'Gly-Gly dipeptide (made in the lab)', 250, 'mg', 'Amino acid', { kind: 'product', smiles: 'NCC(=O)NCC(=O)O', project: 'Peptide formation', notes: 'Example product. Real products start as private.' })
 item('micro-cabinet-2-s1', '96-well plates, flat bottom', 20, 'plates', 'Plates')
 
 export const starterSnapshot = (): Snapshot => structuredClone({ rooms, units, sections, items, reorder: [] })

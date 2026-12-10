@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { Menu } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import triangles from '@/assets/triangles.svg'
+import { useStore } from '@/data/store'
 import { cn } from '@/lib/utils'
+import { ConfirmHost } from '@/ui/confirm'
 import { Logo } from './Logo'
 import { SignInDialog } from './SignInDialog'
 import { Sidebar } from './Sidebar'
@@ -16,6 +19,18 @@ export function AppShell() {
   const { menuOpen, setMenuOpen } = useUi()
   // The map fills the whole page; every other page scrolls inside <main> and opens at the top.
   const fullBleed = pathname === '/map'
+  // Save errors and notices: the map shows them in its own bar; other pages as toasts.
+  const onMap = useRef(fullBleed)
+  onMap.current = fullBleed
+  useEffect(
+    () =>
+      useStore.subscribe((s, prev) => {
+        if (!s.toast || s.toast === prev.toast || onMap.current) return
+        if (s.toast.tone === 'error') toast.error(s.toast.text)
+        else toast(s.toast.text)
+      }),
+    [],
+  )
   useEffect(() => {
     main.current?.scrollTo(0, 0)
   }, [pathname])
@@ -61,6 +76,7 @@ export function AppShell() {
         </main>
       </div>
       <SignInDialog />
+      <ConfirmHost />
     </div>
   )
 }

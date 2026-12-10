@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { useStore } from '@/data/store'
 import { LabScene } from '@/scene/LabScene'
 import { EmptyState, Toast, Toolbar } from '@/ui/Chrome'
-import { ConfirmHost } from '@/ui/confirm'
 import { SearchBar } from '@/ui/SearchBar'
 import { UnitPanel } from '@/ui/UnitPanel'
 
@@ -35,7 +34,6 @@ export function MapPage() {
       <UnitPanel />
       <EmptyState />
       <Toast />
-      <ConfirmHost />
     </div>
   )
 }

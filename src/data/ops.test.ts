@@ -64,7 +64,7 @@ describe('delete', () => {
     expect(db.units.some((u) => u.id === 'amino-acids')).toBe(false)
     expect(db.sections.some((s) => s.unitId === 'amino-acids')).toBe(false)
     expect(db.items.some((i) => i.sectionId.startsWith('amino-acids'))).toBe(false)
-    expect(db.items.length).toBe(starterSnapshot().items.length - 4)
+    expect(db.items.length).toBe(starterSnapshot().items.length - 5)
   })
 
   it('cascades from a room all the way down', () => {
@@ -193,9 +193,15 @@ describe('items', () => {
     expect(moved.log[0]).toMatchObject({ action: 'move', private: true })
   })
 
+  it('an example item with no owner becomes the private item of whoever makes it private', () => {
+    const { db, log } = run(undefined, { type: 'upsert', entity: 'items', record: { id: 'ex-1', private: true, version: 1 } })
+    expect(db.items.find((i) => i.id === 'ex-1')).toMatchObject({ private: true, owner: 'u-dana', ownerName: 'Dana' })
+    expect(log[0]).toMatchObject({ private: true, owner: 'u-dana' })
+  })
+
   it('a delete of a unit says how many items went with it', () => {
     const { log } = run(undefined, { type: 'delete', entity: 'units', id: 'amino-acids' })
-    expect(log[0]).toMatchObject({ action: 'delete', name: expect.stringContaining('Amino'), details: 'with 4 items' })
+    expect(log[0]).toMatchObject({ action: 'delete', name: expect.stringContaining('Amino'), details: 'with 5 items' })
   })
 })
 

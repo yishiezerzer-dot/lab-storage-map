@@ -144,7 +144,9 @@ export function applyOp(db: Snapshot, op: Op, actor: Actor, now: string): { db: 
       if (Number(rec.version) !== Number(cur.version)) {
         throw new OpError('conflict', 'Someone else changed this in the meantime')
       }
-      const row = { ...cur, ...rec, ...stamp, version: Number(cur.version) + 1 }
+      const row: AnyRecord = { ...cur, ...rec, ...stamp, version: Number(cur.version) + 1 }
+      // An item with no owner (the starter examples) becomes the private item of whoever makes it private.
+      if (op.entity === 'items' && row.private && !row.owner) Object.assign(row, { owner: actor.uid, ownerName: actor.name })
       list[i] = row
       const moved = op.entity === 'items' && 'sectionId' in rec && rec.sectionId !== cur.sectionId
       note(moved ? 'move' : 'update', op.entity, row)

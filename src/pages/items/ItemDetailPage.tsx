@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { useStore } from '@/data/store'
 import type { ActivityEntry, Item, ItemKind } from '@/data/types'
-import { ago, fmtAmount, isExpired, isLow, isOld, KIND_LABEL, placesOf, todayISO } from '@/lib/items'
+import { ago, fmtAmount, isExpired, isLow, isOld, KIND_LABEL, placesOf, todayISO, OLD_AFTER_MONTHS } from '@/lib/items'
 import { cn } from '@/lib/utils'
 import { confirmAction } from '@/ui/confirm'
 import { toNum } from '@/ui/fields'
@@ -21,7 +21,6 @@ import { NotFound } from './ItemFormPage'
 import { ItemBadges } from './parts'
 
 /** How many months after opening an item counts as "getting old" (a setting in step 8). */
-const OLD_AFTER_MONTHS = 12
 
 export function ItemDetailPage({ kind }: { kind: ItemKind }) {
   const { id } = useParams()

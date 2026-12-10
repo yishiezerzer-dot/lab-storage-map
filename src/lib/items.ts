@@ -34,6 +34,9 @@ export const isLow = (i: Item) => i.minQuantity > 0 && i.quantity < i.minQuantit
 /** Past its expiry date. `today` is yyyy-mm-dd. */
 export const isExpired = (i: Item, today: string) => !!i.expiresAt && i.expiresAt < today
 
+/** An opened bottle counts as getting old after this many months (a setting in step 8). */
+export const OLD_AFTER_MONTHS = 12
+
 /** Opened more than `months` months before `today` (yyyy-mm-dd). */
 export function isOld(i: Item, months: number, today: string) {
   if (!i.openedAt || months <= 0) return false

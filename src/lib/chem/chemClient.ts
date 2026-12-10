@@ -1,5 +1,5 @@
 import * as Comlink from 'comlink'
-import type { Analysis } from './core'
+import type { Analysis, CategoryRule } from './core'
 import type { ChemApi } from './rdkit.worker'
 import type { ConformerApi } from './conformer.worker'
 
@@ -27,11 +27,13 @@ export function chem3d(): Comlink.Remote<ConformerApi> {
 
 /** Pictures and facts are worked out in the browser, never stored: remembered here for this visit. */
 const cache = new Map<string, Promise<Analysis | null>>()
-export function analyzeCached(smiles: string): Promise<Analysis | null> {
-  let p = cache.get(smiles)
+/** `custom`: the lab's own categories (Settings), checked before the built-in ones. */
+export function analyzeCached(smiles: string, custom: CategoryRule[] = []): Promise<Analysis | null> {
+  const key = custom.length ? smiles + ' ' + JSON.stringify(custom) : smiles
+  let p = cache.get(key)
   if (!p) {
-    p = chem().analyze(smiles)
-    cache.set(smiles, p)
+    p = chem().analyze(smiles, custom)
+    cache.set(key, p)
   }
   return p
 }

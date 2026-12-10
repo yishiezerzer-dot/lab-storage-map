@@ -71,10 +71,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Small item photos.
+    // Small item photos. A private item's photo is the owner's alone, like the item.
+    function photoMine(data) {
+      return data.private == false || (signedIn() && data.owner == request.auth.uid);
+    }
+    function photoShape() {
+      return onlyKeys(['itemId', 'data', 'private', 'owner'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 400000
+        && request.resource.data.private is bool;
+    }
     match /photos/{photoId} {
-      allow read: if true;
-      allow write: if isMember();
+      allow read: if photoMine(resource.data);
+      allow create: if isMember() && photoShape() && photoMine(request.resource.data);
+      allow update: if isMember() && photoShape() && photoMine(resource.data) && photoMine(request.resource.data);
+      allow delete: if isMember() && photoMine(resource.data);
     }
 
     // The members list: admins see and change it; everyone may look up their own entry (their role).
@@ -83,10 +93,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Lab-wide settings and categories.
+    // Lab-wide settings: the "getting old" months and the lab's own categories.
     match /config/{name} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if isAdmin() && name == 'settings'
+        && onlyKeys(['oldMonths', 'categories', 'updatedBy', 'updatedAt'])
+        && request.resource.data.oldMonths is int;
     }
   }
 }

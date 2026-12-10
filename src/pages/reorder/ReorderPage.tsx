@@ -43,6 +43,7 @@ export function ReorderPage() {
   return (
     <>
       <PageHeader
+        help="using"
         eyebrow="Find & organize"
         title="Reorder list"
         description="Anyone in the lab can add what's running out. Whoever orders it marks it ordered, then arrived."

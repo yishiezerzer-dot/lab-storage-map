@@ -78,7 +78,7 @@ export function StructureSearchPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Find & organize" title="Structure search" description="Draw or paste a structure to find reagents and products that contain it, look like it, or are exactly it." />
+      <PageHeader help="structures" eyebrow="Find & organize" title="Structure search" description="Draw or paste a structure to find reagents and products that contain it, look like it, or are exactly it." />
 
       <div className="mb-5 grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-[14rem_1fr] md:p-5">
         <button

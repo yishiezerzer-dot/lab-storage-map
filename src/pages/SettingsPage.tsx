@@ -10,14 +10,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { backend } from '@/data/backend'
 import { isEmail, memberChangeProblem, normalizeEmail, sortMembers, type Member, type Role } from '@/data/permissions'
 import { useStore } from '@/data/store'
+import { CategoriesCard } from './settings/CategoriesCard'
+import { DataCard } from './settings/DataCard'
+import { GeneralCard } from './settings/GeneralCard'
 
 export function SettingsPage() {
   return (
     <>
-      <PageHeader eyebrow="Settings" title="Settings" description="Who can make changes, and how the app works for the lab." />
+      <PageHeader help="members-settings" eyebrow="Settings" title="Settings" description="Who can make changes, and how the app works for the lab." />
       <div className="brand-band mb-6" />
-      <MembersCard />
-      <p className="mt-6 text-sm text-muted-foreground">Categories, export and import come in a later step of the build.</p>
+      <div className="grid grid-cols-1 gap-6">
+        <MembersCard />
+        <CategoriesCard />
+        <DataCard />
+        <GeneralCard />
+        <AboutCard />
+      </div>
     </>
   )
 }
@@ -158,5 +166,19 @@ function MembersEditor({ members }: { members: Member[] }) {
         </Button>
       </form>
     </div>
+  )
+}
+
+function AboutCard() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-heading font-medium">About</CardTitle>
+        <CardDescription className="grid gap-2">
+          <p>The lab’s storage map and inventory: where every reagent and product is, how much is left, and what needs reordering.</p>
+          <p>Structures are drawn with Ketcher and searched with RDKit, both running in your browser; names and structures can be looked up on PubChem.</p>
+        </CardDescription>
+      </CardHeader>
+    </Card>
   )
 }

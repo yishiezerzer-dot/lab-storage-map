@@ -5,7 +5,7 @@
 //   signed-in member       changes lab data; adds, uses and edits their own private items
 //   admin                  also manages the members list and loads the starter layout
 import type { Op } from './ops'
-import type { Actor } from './types'
+import type { Actor, LabSettings, Photo } from './types'
 
 export type Role = 'admin' | 'member'
 
@@ -53,3 +53,27 @@ export function memberChangeProblem(members: Member[], change: MemberChange): st
 /** Members list in the order it is shown: admins first, then by name. */
 export const sortMembers = (members: Member[]) =>
   [...members].sort((a, b) => (a.role === b.role ? (a.name || a.email).localeCompare(b.name || b.email) : a.role === 'admin' ? -1 : 1))
+
+export const MAX_PHOTO_CHARS = 400_000
+
+/** Why this photo change is not allowed (`before` = what is stored now, `after` = null to delete), or null. */
+export function photoProblem(role: Role | null, uid: string, before: Photo | null, after: Photo | null): string | null {
+  if (!role) return 'Only lab members can add or change photos.'
+  if (before?.private && before.owner !== uid) return "That is someone else's private photo."
+  if (after?.private && after.owner !== uid) return 'A private photo belongs to the person it is private to.'
+  if (after && after.data.length > MAX_PHOTO_CHARS) return 'The photo is too large.'
+  return null
+}
+
+/** Why these settings may not be saved, or null if they may. */
+export function settingsProblem(role: Role | null, s: LabSettings, builtIn: string[]): string | null {
+  if (role !== 'admin') return 'Only an admin can change the settings.'
+  if (!Number.isInteger(s.oldMonths) || s.oldMonths < 1 || s.oldMonths > 120) return '“Getting old” must be a whole number of months, from 1 to 120.'
+  const names = s.categories.map((c) => c.name.trim().toLowerCase())
+  if (names.some((n) => !n)) return 'Every category needs a name.'
+  if (s.categories.some((c) => !c.smarts.trim())) return 'Every category needs a SMARTS pattern.'
+  if (new Set(names).size !== names.length) return 'Two categories have the same name.'
+  const clash = s.categories.find((c) => builtIn.some((b) => b.toLowerCase() === c.name.trim().toLowerCase()))
+  if (clash) return `“${clash.name}” is already a built-in category.`
+  return null
+}

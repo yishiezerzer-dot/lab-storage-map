@@ -24,6 +24,7 @@ vi.mock('./backend', () => ({
     commit: (...a: unknown[]) => commit(...a),
     watchSession: () => () => {},
     watchRole: () => () => {},
+    watchSettings: () => () => {},
     signIn: async () => {},
     signOut: async () => {},
   },

@@ -5,6 +5,8 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
   initializeFirestore,
   limit,
   onSnapshot,
@@ -14,14 +16,16 @@ import {
   query,
   runTransaction,
   setDoc,
+  startAfter,
   type DocumentData,
 } from 'firebase/firestore'
 import { FIREBASE_CONFIG } from '@/config'
 import { commitWith, sortActivity, type Feed } from './backend'
 import { fromDocs, type DocData, type Docs } from './bundles'
 import { OpError, type Op } from './ops'
-import { memberChangeProblem, normalizeEmail, type Member, type Role, type Session } from './permissions'
-import type { ActivityEntry, Snapshot } from './types'
+import { BUILTIN_CATEGORIES } from '@/lib/categories'
+import { memberChangeProblem, normalizeEmail, photoProblem, settingsProblem, type Member, type Role, type Session } from './permissions'
+import { DEFAULT_SETTINGS, type ActivityEntry, type LabSettings, type Photo, type Snapshot } from './types'
 
 export const app = initializeApp(FIREBASE_CONFIG!)
 // Local copy in IndexedDB: a reload reads only what changed, and the lab stays readable offline.
@@ -174,4 +178,43 @@ export async function removeMember(email: string, _by: Session) {
   const problem = memberChangeProblem(latestMembers, { type: 'remove', email })
   if (problem) throw new OpError('invalid', problem)
   await deleteDoc(doc(db, 'members', email))
+}
+
+// ---- Settings, photos, older activity ----
+
+export function watchSettings(onSettings: (settings: LabSettings) => void, onError: (e: Error) => void) {
+  return onSnapshot(doc(db, 'config', 'settings'), (snap) => onSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<LabSettings> | undefined) }), onError)
+}
+
+export async function saveSettings(settings: LabSettings, by: Session, role: Role | null) {
+  const problem = settingsProblem(role, settings, BUILTIN_CATEGORIES)
+  if (problem) throw new OpError('not_allowed', problem)
+  await setDoc(doc(db, 'config', 'settings'), { ...settings, updatedBy: by.name, updatedAt: new Date().toISOString() })
+}
+
+export async function getPhoto(id: string) {
+  try {
+    const snap = await getDoc(doc(db, 'photos', id))
+    return snap.exists() ? ((snap.data() as Photo).data ?? null) : null
+  } catch {
+    return null // someone else's private photo: the rules refuse the read
+  }
+}
+
+export async function savePhoto(photo: Photo, by: Session, role: Role | null) {
+  const problem = photoProblem(role, by.uid, null, photo)
+  if (problem) throw new OpError('not_allowed', problem)
+  const { id, ...data } = photo
+  await setDoc(doc(db, 'photos', id), data)
+}
+
+export async function deletePhoto(id: string, by: Session, role: Role | null) {
+  const problem = photoProblem(role, by.uid, null, null)
+  if (problem) throw new OpError('not_allowed', problem)
+  await deleteDoc(doc(db, 'photos', id))
+}
+
+export async function olderActivity(before: string, count: number) {
+  const snap = await getDocs(query(collection(db, 'activity'), orderBy('at', 'desc'), startAfter(before), limit(count)))
+  return snap.docs.map((d) => ({ ...(d.data() as Omit<ActivityEntry, 'id'>), id: d.id }))
 }

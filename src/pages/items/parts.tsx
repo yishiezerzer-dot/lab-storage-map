@@ -77,9 +77,9 @@ export function ItemBadges({ item, today, className }: { item: Item; today: stri
 }
 
 /** A titled block inside a form or detail card. */
-export function Section({ title, description, children, className }: { title: string; description?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({ title, description, children, className, tour }: { title: string; description?: ReactNode; children: ReactNode; className?: string; tour?: string }) {
   return (
-    <section className={cn('rounded-xl border bg-card p-4 md:p-5', className)}>
+    <section data-tour={tour} className={cn('rounded-xl border bg-card p-4 md:p-5', className)}>
       <h2 className="font-heading text-[0.95rem] font-medium">{title}</h2>
       {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       <div className="mt-3.5">{children}</div>

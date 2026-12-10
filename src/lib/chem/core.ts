@@ -127,7 +127,7 @@ export function fingerprint(mol: Mol, useChirality = false): Uint32Array {
 }
 
 const qmolCache = new Map<string, Mol | null>()
-function qmol(rd: RDKit, smarts: string): Mol | null {
+export function qmol(rd: RDKit, smarts: string): Mol | null {
   if (!qmolCache.has(smarts)) {
     const q = rd.get_qmol(smarts)
     qmolCache.set(smarts, q && q.is_valid() ? q : null)

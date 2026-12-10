@@ -228,3 +228,31 @@ export function makeItem(p: Partial<Item> & { id: string }): Item {
     ...p,
   }
 }
+
+/** A category the lab adds itself: an item fits when its structure matches the SMARTS pattern. */
+export interface CustomCategory {
+  name: string
+  smarts: string
+}
+
+/** Lab-wide settings (config/settings), changed by admins. */
+export interface LabSettings {
+  /** An opened bottle counts as getting old after this many months. */
+  oldMonths: number
+  /** The lab's own categories, checked before the built-in ones. */
+  categories: CustomCategory[]
+  updatedBy: string
+  updatedAt: string
+}
+
+export const DEFAULT_SETTINGS: LabSettings = { oldMonths: 12, categories: [], updatedBy: '', updatedAt: '' }
+
+/** A small photo of an item (photos/{id}), shrunk in the browser to a JPEG data URL. */
+export interface Photo {
+  id: string
+  itemId: string
+  data: string
+  /** A private item's photo is readable only by its owner, like the item. */
+  private: boolean
+  owner: string
+}

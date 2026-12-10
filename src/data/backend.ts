@@ -4,8 +4,9 @@
 import { FIREBASE_CONFIG } from '@/config'
 import { fromDocs, runOp, touchedPaths, visiblePaths, type DocData, type Docs, type Tx } from './bundles'
 import { newId, OpError, type ActivityDraft, type Op } from './ops'
-import { memberChangeProblem, normalizeEmail, opProblem, type Member, type Role, type Session } from './permissions'
-import type { ActivityEntry, Actor, Snapshot } from './types'
+import { memberChangeProblem, normalizeEmail, opProblem, photoProblem, settingsProblem, type Member, type Role, type Session } from './permissions'
+import { BUILTIN_CATEGORIES } from '@/lib/categories'
+import { DEFAULT_SETTINGS, type ActivityEntry, type Actor, type LabSettings, type Photo, type Snapshot } from './types'
 
 /** Everything one person may see, as it is now. */
 export interface Feed {
@@ -38,6 +39,16 @@ export interface Backend {
   watchMembers(onMembers: (members: Member[]) => void, onError: OnError): Stop
   saveMember(member: Member, by: Session): Promise<void>
   removeMember(email: string, by: Session): Promise<void>
+
+  /** Lab-wide settings (defaults until an admin saves them). */
+  watchSettings(onSettings: (settings: LabSettings) => void, onError: OnError): Stop
+  saveSettings(settings: LabSettings, by: Session, role: Role | null): Promise<void>
+  /** The photo's image (data URL), or null when it is gone or private to someone else. */
+  getPhoto(id: string, uid: string | null): Promise<string | null>
+  savePhoto(photo: Photo, by: Session, role: Role | null): Promise<void>
+  deletePhoto(id: string, by: Session, role: Role | null): Promise<void>
+  /** Public change-feed lines older than `before` (an ISO time), newest first. */
+  olderActivity(before: string, count: number): Promise<ActivityEntry[]>
 }
 
 /** Runs a transaction function with a retry when the op touches more documents than first guessed. */
@@ -63,12 +74,14 @@ export const sortActivity = (list: ActivityEntry[]) => [...list].sort((a, b) => 
 
 const STANDIN_KEY = 'lsm-standin-v1'
 const SESSION_KEY = 'lsm-user'
-const PUBLIC_ACTIVITY_LIMIT = 200
+const PUBLIC_ACTIVITY_LIMIT = 1000
 
 interface StandInData {
   docs: Record<string, DocData>
   activity: ActivityEntry[]
   members?: Record<string, Member>
+  settings?: LabSettings
+  photos?: Record<string, Photo>
 }
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -81,7 +94,7 @@ export function standInBackend(storage: Storage | null = globalThis.localStorage
   const load = (): StandInData => {
     const raw = storage?.getItem(STANDIN_KEY)
     const data = raw ? (JSON.parse(raw) as StandInData) : structuredClone(memory)
-    return { ...data, members: data.members ?? {} }
+    return { ...data, members: data.members ?? {}, photos: data.photos ?? {} }
   }
   const save = (data: StandInData) => {
     memory = data
@@ -222,6 +235,43 @@ export function standInBackend(storage: Storage | null = globalThis.localStorage
       delete data.members![email]
       save(data)
     },
+
+    watchSettings(onSettings) {
+      return watch(() => onSettings({ ...DEFAULT_SETTINGS, ...load().settings }))
+    },
+    async saveSettings(settings, by) {
+      await wait()
+      const problem = settingsProblem(roleOf(by.email), settings, BUILTIN_CATEGORIES)
+      if (problem) throw new OpError('not_allowed', problem)
+      const data = load()
+      data.settings = { ...settings, updatedBy: by.name, updatedAt: new Date().toISOString() }
+      save(data)
+    },
+    async getPhoto(id, uid) {
+      const p = load().photos![id]
+      // Like the security rules: a private photo is readable only by its owner.
+      return p && (!p.private || p.owner === uid) ? p.data : null
+    },
+    async savePhoto(photo, by) {
+      await wait()
+      const data = load()
+      const problem = photoProblem(roleOf(by.email), by.uid, data.photos![photo.id] ?? null, photo)
+      if (problem) throw new OpError('not_allowed', problem)
+      data.photos![photo.id] = photo
+      save(data)
+    },
+    async deletePhoto(id, by) {
+      await wait()
+      const data = load()
+      const problem = photoProblem(roleOf(by.email), by.uid, data.photos![id] ?? null, null)
+      if (problem) throw new OpError('not_allowed', problem)
+      delete data.photos![id]
+      save(data)
+    },
+    async olderActivity(before, count) {
+      await wait()
+      return load().activity.filter((a) => a.at < before).slice(0, count)
+    },
   }
 }
 
@@ -255,6 +305,12 @@ function lazyFirebase(): Backend {
     watchMembers: (onMembers, onError) => later((m) => m.watchMembers(onMembers, onError), onError),
     saveMember: async (member, by) => (await mod).saveMember(member, by),
     removeMember: async (email, by) => (await mod).removeMember(email, by),
+    watchSettings: (onSettings, onError) => later((m) => m.watchSettings(onSettings, onError), onError),
+    saveSettings: async (settings, by, role) => (await mod).saveSettings(settings, by, role),
+    getPhoto: async (id) => (await mod).getPhoto(id),
+    savePhoto: async (photo, by, role) => (await mod).savePhoto(photo, by, role),
+    deletePhoto: async (id, by, role) => (await mod).deletePhoto(id, by, role),
+    olderActivity: async (before, count) => (await mod).olderActivity(before, count),
   }
 }
 

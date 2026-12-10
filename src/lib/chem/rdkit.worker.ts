@@ -4,7 +4,7 @@ import * as Comlink from 'comlink'
 import initRDKitModule from '@rdkit/rdkit'
 import wasmUrl from '@rdkit/rdkit/RDKit_minimal.wasm?url'
 import type { Mol } from '@rdkit/rdkit'
-import { analyze, fingerprint, flatSmiles, highlightSvg, parseMol, parseQuery, substructMatch, tanimoto, type CategoryRule, type RDKit } from './core'
+import { analyze, qmol, fingerprint, flatSmiles, highlightSvg, parseMol, parseQuery, substructMatch, tanimoto, type CategoryRule, type RDKit } from './core'
 
 export type SearchMode = 'substructure' | 'similarity' | 'exact'
 export interface SearchHit {
@@ -97,6 +97,10 @@ const api = {
     } finally {
       q.delete()
     }
+  },
+  /** Whether RDKit can read a SMARTS pattern (the lab's own categories in Settings). */
+  async smartsOk(smarts: string) {
+    return qmol(await rdkit(), smarts) !== null
   },
   async highlight(smiles: string, atoms: number[]) {
     return highlightSvg(await rdkit(), smiles, atoms)

@@ -13,6 +13,7 @@ import { useUi } from './ui-store'
 function NavRow({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   return (
     <NavLink
+      data-tour={`nav${item.to}`}
       to={item.to}
       end={item.to === '/'}
       onClick={onNavigate}
@@ -60,7 +61,7 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
       <div className="flex flex-col gap-2 px-3 pb-3">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className="w-full justify-start">
+            <Button className="w-full justify-start" data-tour="new">
               <Plus /> New…
             </Button>
           </DropdownMenuTrigger>
@@ -79,6 +80,7 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
 
         <button
           type="button"
+          data-tour="quick-find"
           onClick={() => {
             onNavigate?.()
             openPalette(true)

@@ -4,10 +4,12 @@ import { Check, ChevronRight, FlaskRound, Hexagon, Map, ShoppingCart, X } from '
 import { PageHeader } from '@/app/PageHeader'
 import { Button } from '@/components/ui/button'
 import { useStore } from '@/data/store'
-import type { ActivityEntry, Item } from '@/data/types'
+import type { Item } from '@/data/types'
 import { dashboard, gettingStarted } from '@/lib/dashboard'
-import { ago, fmtAmount, KIND_LABEL, OLD_AFTER_MONTHS, placesOf, todayISO } from '@/lib/items'
+import { ago, fmtAmount, KIND_LABEL, placesOf, todayISO } from '@/lib/items'
 import { cn } from '@/lib/utils'
+import { ChangeLine, itemPath } from '@/pages/activity/ChangeLine'
+import { CHECKLIST_KEY } from '@/pages/settings/GeneralCard'
 
 const greeting = (h: number) => (h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening')
 
@@ -18,19 +20,18 @@ const ACTIONS = [
   { to: '/reorder?new=1', icon: ShoppingCart, title: 'We need more…', text: 'Add something to the reorder list', tone: 'text-brand-maroon bg-brand-maroon/10' },
 ]
 
-const CHECKLIST_KEY = 'lsm-getting-started-hidden'
 const SHOWN = 5
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const fmtDate = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-const itemPath = (i: Item) => `${KIND_LABEL[i.kind].path}/${i.id}`
 
 export function HomePage() {
   const [now] = useState(() => new Date())
   const db = useStore((s) => s.db)
   const activity = useStore((s) => s.activity)
   const user = useStore((s) => s.user)
-  const d = useMemo(() => dashboard(db, activity, { today: todayISO(now), now: now.getTime(), uid: user?.uid ?? null, oldMonths: OLD_AFTER_MONTHS }), [db, activity, user, now])
+  const oldMonths = useStore((s) => s.settings.oldMonths)
+  const d = useMemo(() => dashboard(db, activity, { today: todayISO(now), now: now.getTime(), uid: user?.uid ?? null, oldMonths }), [db, activity, user, now, oldMonths])
   const places = useMemo(() => placesOf(db), [db])
   const where = (i: Item) => places.get(i.sectionId)?.path ?? 'No location yet'
   const firstName = user?.name.split(' ')[0]
@@ -38,6 +39,7 @@ export function HomePage() {
   return (
     <>
       <PageHeader
+        help="getting-started"
         eyebrow={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         title={`${greeting(now.getHours())}${firstName ? `, ${firstName}` : ''}`}
         description={
@@ -62,14 +64,14 @@ export function HomePage() {
 
       <Checklist signedIn={!!user} />
 
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div data-tour="home-cards" className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card title="Low stock" count={d.lowStock.length} empty="Nothing is below its minimum amount." more={d.lowStock.length > SHOWN && <ListLinks query="low=1" />}>
           {d.lowStock.slice(0, SHOWN).map((i) => (
             <ItemLine key={i.id} item={i} sub={where(i)} value={<span className="text-amber-700 dark:text-amber-300">{fmtAmount(i.quantity, i.unit)}</span>} valueSub={`min ${fmtAmount(i.minQuantity, i.unit)}`} />
           ))}
         </Card>
 
-        <Card title="Getting old" count={d.gettingOld.length} empty={`Nothing past its expiry date or opened more than ${OLD_AFTER_MONTHS} months ago.`} more={d.gettingOld.length > SHOWN && <span>and {d.gettingOld.length - SHOWN} more</span>}>
+        <Card title="Getting old" count={d.gettingOld.length} empty={`Nothing past its expiry date or opened more than ${oldMonths} months ago.`} more={d.gettingOld.length > SHOWN && <span>and {d.gettingOld.length - SHOWN} more</span>}>
           {d.gettingOld.slice(0, SHOWN).map(({ item, why }) => (
             <ItemLine
               key={item.id}
@@ -189,39 +191,6 @@ function ListLinks({ query }: { query: string }) {
         Products
       </Link>
     </>
-  )
-}
-
-const VERB: Record<ActivityEntry['action'], string> = {
-  create: 'added',
-  update: 'edited',
-  move: 'moved',
-  use: 'used some',
-  adjust: 'changed the amount of',
-  delete: 'deleted',
-  loadStarter: 'loaded',
-}
-
-function ChangeLine({ entry: a, item }: { entry: ActivityEntry; item?: Item }) {
-  return (
-    <li className="flex items-baseline gap-3 rounded-md px-2 py-1.5 text-sm">
-      <p className="min-w-0 flex-1">
-        <span className="font-medium">{a.who || 'Someone'}</span> {VERB[a.action]}{' '}
-        {item ? (
-          <Link to={itemPath(item)} className="font-medium text-brand-teal hover:underline" dir="auto">
-            {a.name}
-          </Link>
-        ) : (
-          <span className="font-medium" dir="auto">
-            {a.name}
-          </span>
-        )}
-        {a.details && <span className="text-muted-foreground"> · {a.details}</span>}
-      </p>
-      <time dateTime={a.at} title={new Date(a.at).toLocaleString()} className="shrink-0 text-xs text-muted-foreground">
-        {ago(a.at)}
-      </time>
-    </li>
   )
 }
 

@@ -12,7 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { useStore } from '@/data/store'
 import type { ActivityEntry, Item, ItemKind } from '@/data/types'
-import { ago, fmtAmount, isExpired, isLow, isOld, KIND_LABEL, placesOf, todayISO, OLD_AFTER_MONTHS } from '@/lib/items'
+import { ago, fmtAmount, isExpired, isLow, isOld, KIND_LABEL, placesOf, todayISO} from '@/lib/items'
+import { setPhoto, usePhoto } from '@/lib/photos'
 import { cn } from '@/lib/utils'
 import { confirmAction } from '@/ui/confirm'
 import { toNum } from '@/ui/fields'
@@ -45,6 +46,7 @@ function ItemDetail({ item }: { item: Item }) {
   const history = activity.filter((a) => a.entity === 'items' && a.entityId === item.id)
   const today = todayISO()
   const isOwner = !!user && user.uid === item.owner
+  const { photo } = usePhoto(item.id)
 
   const showOnMap = () => {
     if (!place) return
@@ -56,13 +58,17 @@ function ItemDetail({ item }: { item: Item }) {
     if (!(await confirmAction(`Delete “${item.name}”? It disappears for everyone.`))) return
     if (await mutate({ type: 'delete', entity: 'items', id: item.id })) {
       toast.success(`Deleted ${item.name}`)
+      if (photo) void setPhoto(item, null).catch(() => undefined)
       navigate(label.path, { replace: true })
     }
   }
 
   const setPrivate = async (value: boolean) => {
     const ok = await mutate({ type: 'upsert', entity: 'items', record: { id: item.id, version: item.version, private: value } })
-    if (ok) toast.success(value ? 'Now private: only you see it.' : 'Shared with the lab: everyone sees it.')
+    if (!ok) return
+    toast.success(value ? 'Now private: only you see it.' : 'Shared with the lab: everyone sees it.')
+    // The photo goes private (or public) with the item.
+    if (photo) await setPhoto({ ...item, private: value }, photo).catch((e: Error) => toast.error(`The photo's privacy wasn't changed: ${e.message}`))
   }
 
   return (
@@ -164,6 +170,9 @@ function ItemDetail({ item }: { item: Item }) {
         </div>
 
         <div className="grid content-start gap-4">
+          {photo && (
+            <img src={photo} alt={`Photo of ${item.name}`} className="aspect-[4/3] w-full rounded-xl border bg-card object-cover" />
+          )}
           <Card title="Where it is">
             {place ? (
               <>
@@ -251,9 +260,10 @@ function StructureCard({ item }: { item: Item }) {
 }
 
 function Warnings({ item, today }: { item: Item; today: string }) {
+  const months = useStore((s) => s.settings.oldMonths)
   const lines: string[] = []
   if (isExpired(item, today)) lines.push(`Expired on ${fmtDate(item.expiresAt)}.`)
-  else if (isOld(item, OLD_AFTER_MONTHS, today)) lines.push(`Opened on ${fmtDate(item.openedAt)}, more than ${OLD_AFTER_MONTHS} months ago.`)
+  else if (isOld(item, months, today)) lines.push(`Opened on ${fmtDate(item.openedAt)}, more than ${months} months ago.`)
   if (!lines.length) return null
   return (
     <div className="mt-3 flex items-start gap-2 rounded-md bg-brand-crimson/5 px-3 py-2 text-sm text-brand-crimson">

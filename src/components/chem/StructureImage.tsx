@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react'
 import { analyzeCached } from '@/lib/chem/chemClient'
+import { useStore } from '@/data/store'
 import type { Analysis } from '@/lib/chem/core'
 import { cn } from '@/lib/utils'
 
 /** Facts about a structure, worked out in the RDKit worker (null while working or when unreadable). */
 export function useAnalysis(smiles: string | null | undefined) {
   const [result, setResult] = useState<{ smiles: string; analysis: Analysis | null } | null>(null)
+  const custom = useStore((s) => s.settings.categories)
   useEffect(() => {
     if (!smiles) return
     let alive = true
-    analyzeCached(smiles)
+    analyzeCached(smiles, custom)
       .then((analysis) => alive && setResult({ smiles, analysis }))
       .catch(() => alive && setResult({ smiles, analysis: null }))
     return () => {
       alive = false
     }
-  }, [smiles])
+  }, [smiles, custom])
   const current = result && result.smiles === smiles ? result : null
   return { analysis: current?.analysis ?? null, loading: !!smiles && !current }
 }

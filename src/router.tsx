@@ -1,8 +1,10 @@
 import { createHashRouter } from 'react-router'
 import { AppShell } from '@/app/AppShell'
+import { ActivityPage } from '@/pages/activity/ActivityPage'
 import { MapPage } from '@/map/MapPage'
 import { HomePage } from '@/pages/HomePage'
-import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { HelpPage } from '@/pages/help/HelpPage'
+import { ProjectsPage } from '@/pages/ProjectsPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { StructureSearchPage } from '@/pages/StructureSearchPage'
 import { ItemDetailPage } from '@/pages/items/ItemDetailPage'
@@ -27,9 +29,9 @@ export const router = createHashRouter([
       { path: '/products/:id/edit', element: <ItemFormPage kind="product" key="product-edit" /> },
       { path: '/search', element: <StructureSearchPage /> },
       { path: '/reorder', element: <ReorderPage /> },
-      { path: '/activity', element: <PlaceholderPage eyebrow="Find & organize" title="Activity" step="step 8" /> },
-      { path: '/projects', element: <PlaceholderPage eyebrow="Find & organize" title="Projects & tags" step="step 8" /> },
-      { path: '/help/*', element: <PlaceholderPage eyebrow="Help" title="Help & guides" step="step 8" /> },
+      { path: '/activity', element: <ActivityPage /> },
+      { path: '/projects', element: <ProjectsPage /> },
+      { path: '/help/*', element: <HelpPage /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
   },

@@ -75,6 +75,7 @@ export function ItemsPage({ kind }: { kind: ItemKind }) {
   return (
     <>
       <PageHeader
+        help="finding"
         eyebrow="Inventory"
         title={label.many}
         description={
@@ -205,7 +206,7 @@ function Empty({ kind }: { kind: ItemKind }) {
 /** Table on wide screens, a list of cards on phones. Rows open the item. */
 function ItemTable({ items, places, today, onOpen }: { items: Item[]; places: Map<string, Place>; today: string; onOpen: (i: Item) => void }) {
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div data-tour="items-list" className="overflow-hidden rounded-xl border bg-card">
       <table className="w-full text-sm">
         <thead className="hidden border-b bg-muted/40 text-left text-xs text-muted-foreground md:table-header-group">
           <tr>

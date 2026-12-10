@@ -8,6 +8,9 @@ import triangles from '@/assets/triangles.svg'
 import { useStore } from '@/data/store'
 import { cn } from '@/lib/utils'
 import { ConfirmHost } from '@/ui/confirm'
+import { TourHost } from '@/pages/help/tour'
+import { WelcomeDialog } from '@/pages/help/welcome'
+import { CommandPalette } from './CommandPalette'
 import { Logo } from './Logo'
 import { SignInDialog } from './SignInDialog'
 import { Sidebar } from './Sidebar'
@@ -76,6 +79,9 @@ export function AppShell() {
         </main>
       </div>
       <SignInDialog />
+      <CommandPalette />
+      <WelcomeDialog />
+      <TourHost />
       <ConfirmHost />
     </div>
   )

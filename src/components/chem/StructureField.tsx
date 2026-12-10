@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { useStore } from '@/data/store'
 import { chem } from '@/lib/chem/chemClient'
 import type { Analysis } from '@/lib/chem/core'
 import { StructureSvg, useAnalysis } from './StructureImage'
@@ -72,7 +73,7 @@ export function StructureField({ value, onChange }: { value: StructureValue; onC
   const accept = async (text: string, fromDrawing: boolean) => {
     setBusy(true)
     try {
-      const a = await chem().analyze(text)
+      const a = await chem().analyze(text, useStore.getState().settings.categories)
       if (!a) {
         toast.error('That doesn’t look like a structure. Try SMILES or MOL text.')
         return false

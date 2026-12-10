@@ -38,6 +38,8 @@ const COLUMNS: Column[] = [
   { header: 'Links', width: 32, value: (i) => i.links.map((l) => (l.label ? `${l.label}: ${l.url}` : l.url)).join('\n') },
   { header: 'Last changed by', width: 16, value: (i) => i.updatedBy },
   { header: 'Last changed', width: 18, value: (i) => (i.updatedAt ? i.updatedAt.slice(0, 16).replace('T', ' ') : '') },
+  // Lets an edited copy of this file be imported back as changes to the same items.
+  { header: 'ID', width: 14, value: (i) => i.id },
 ]
 
 /** Header row plus one row per item, as plain values (tested without the spreadsheet library). */

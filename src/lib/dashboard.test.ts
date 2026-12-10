@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { starterSnapshot } from '@/data/starter'
 import { makeItem, type ActivityEntry, type ReorderRequest } from '@/data/types'
-import { dashboard, gettingStarted } from './dashboard'
+import { dashboard, gettingStarted, projectsAndTags } from './dashboard'
 
 const NOW = Date.parse('2026-12-10T12:00:00Z')
 const today = '2026-12-10'
@@ -138,5 +138,25 @@ describe('getting started', () => {
     db.items.push(makeItem({ id: 'a', name: 'Real', smiles: 'CCO', sectionId: db.sections[0].id }))
     db.reorder.push(request({}))
     expect(gettingStarted(db, true).every((s) => s.done)).toBe(true)
+  })
+})
+
+describe('projects and tags', () => {
+  it('counts reagents and products per project and tag, most used first', () => {
+    const items = [
+      makeItem({ id: 'a', kind: 'reagent', project: 'Peptides', tags: ['dry', 'toxic'] }),
+      makeItem({ id: 'b', kind: 'product', project: 'Peptides', tags: ['dry', 'dry'] }),
+      makeItem({ id: 'c', kind: 'reagent', project: 'Lipids', tags: [] }),
+      makeItem({ id: 'd', kind: 'reagent', project: '', tags: [' '] }),
+    ]
+    const { projects, tags } = projectsAndTags(items)
+    expect(projects).toEqual([
+      { name: 'Peptides', reagents: 1, products: 1 },
+      { name: 'Lipids', reagents: 1, products: 0 },
+    ])
+    expect(tags).toEqual([
+      { name: 'dry', reagents: 1, products: 1 },
+      { name: 'toxic', reagents: 1, products: 0 },
+    ])
   })
 })

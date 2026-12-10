@@ -29,6 +29,8 @@ const STRANGER = person('stranger', 'stranger@lab.test')
 const as = (p: Session, verified = true, email = p.email): RulesTestContext =>
   env.authenticatedContext(p.uid, { email, email_verified: verified, name: p.name })
 const anon = () => env.unauthenticatedContext()
+const settings = (oldMonths: number) => ({ oldMonths, categories: [{ name: 'Thiol', smarts: '[SX2H]' }], updatedBy: 'admin', updatedAt: '' })
+const photo = (owner: Session, isPrivate: boolean) => ({ itemId: 'ex-1', data: 'data:image/jpeg;base64,AAAA', private: isPrivate, owner: owner.uid })
 const fs = (ctx: RulesTestContext) => ctx.firestore() as unknown as Firestore
 
 /** Saves an op exactly the way the app does, as the given signed-in person. */
@@ -70,7 +72,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'members', ANA.email), { email: ANA.email, name: 'ana', role: 'member', addedBy: 'admin', addedAt: '' })
     await setDoc(doc(db, 'members', BEN.email), { email: BEN.email, name: 'ben', role: 'member', addedBy: 'admin', addedAt: '' })
     await setDoc(doc(db, 'activity', 'a1'), { at: '2026-12-01', uid: ADMIN.uid, who: 'admin', action: 'loadStarter', private: false })
-    await setDoc(doc(db, 'config', 'settings'), { monthsOld: 12 })
+    await setDoc(doc(db, 'config', 'settings'), settings(12))
   })
 })
 
@@ -147,7 +149,7 @@ describe('members', () => {
     await assertFails(getDocs(collection(db, 'members')))
     await assertFails(setDoc(doc(db, 'members', STRANGER.email), { role: 'admin' }))
     await assertFails(updateDoc(doc(db, 'members', ANA.email), { role: 'admin' }))
-    await assertFails(setDoc(doc(db, 'config', 'settings'), { monthsOld: 1 }))
+    await assertFails(setDoc(doc(db, 'config', 'settings'), settings(1)))
   })
 })
 
@@ -169,6 +171,33 @@ describe('private items', () => {
   })
 })
 
+describe('photos', () => {
+  it('a lab photo: anyone sees it, members add and change it', async () => {
+    await assertSucceeds(setDoc(doc(fs(as(ANA)), 'photos', 'ph1'), photo(ANA, false)))
+    await assertSucceeds(getDoc(doc(fs(anon()), 'photos', 'ph1')))
+    await assertSucceeds(setDoc(doc(fs(as(BEN)), 'photos', 'ph1'), photo(BEN, false)))
+    await assertFails(setDoc(doc(fs(as(STRANGER)), 'photos', 'ph2'), photo(STRANGER, false)))
+    await assertFails(setDoc(doc(fs(anon()), 'photos', 'ph2'), photo(ANA, false)))
+  })
+
+  it("a private photo is the owner's alone", async () => {
+    await assertSucceeds(setDoc(doc(fs(as(ANA)), 'photos', 'ph1'), photo(ANA, true)))
+    await assertSucceeds(getDoc(doc(fs(as(ANA)), 'photos', 'ph1')))
+    await assertFails(getDoc(doc(fs(as(BEN)), 'photos', 'ph1')))
+    await assertFails(getDoc(doc(fs(anon()), 'photos', 'ph1')))
+    await assertFails(setDoc(doc(fs(as(BEN)), 'photos', 'ph1'), photo(BEN, false)))
+    await assertFails(deleteDoc(doc(fs(as(BEN)), 'photos', 'ph1')))
+    // Nobody makes a photo private in someone else's name.
+    await assertFails(setDoc(doc(fs(as(BEN)), 'photos', 'ph2'), photo(ANA, true)))
+    await assertSucceeds(deleteDoc(doc(fs(as(ANA)), 'photos', 'ph1')))
+  })
+
+  it('refuses extra fields and oversized pictures', async () => {
+    await assertFails(setDoc(doc(fs(as(ANA)), 'photos', 'ph1'), { ...photo(ANA, false), extra: 1 }))
+    await assertFails(setDoc(doc(fs(as(ANA)), 'photos', 'ph1'), { ...photo(ANA, false), data: 'x'.repeat(400_001) }))
+  })
+})
+
 describe('admins', () => {
   it('manage the members list and the settings', async () => {
     const db = fs(as(ADMIN))
@@ -176,7 +205,9 @@ describe('admins', () => {
     await assertSucceeds(setDoc(doc(db, 'members', STRANGER.email), { email: STRANGER.email, name: 'stranger', role: 'member', addedBy: 'admin', addedAt: '' }))
     await assertSucceeds(updateDoc(doc(db, 'members', BEN.email), { role: 'admin' }))
     await assertSucceeds(deleteDoc(doc(db, 'members', STRANGER.email)))
-    await assertSucceeds(setDoc(doc(db, 'config', 'settings'), { monthsOld: 6 }))
+    await assertSucceeds(setDoc(doc(db, 'config', 'settings'), settings(6)))
+    await assertFails(setDoc(doc(db, 'config', 'settings'), { ...settings(6), extra: true }))
+    await assertFails(setDoc(doc(db, 'config', 'other'), settings(6)))
   })
 
   it('a removed member loses write access at once', async () => {

@@ -98,3 +98,27 @@ export function gettingStarted(db: Snapshot, signedIn: boolean): ChecklistStep[]
     { id: 'reorder', label: 'Add something to the reorder list', done: db.reorder.length > 0, to: '/reorder?new=1' },
   ]
 }
+
+export interface LabelCount {
+  name: string
+  reagents: number
+  products: number
+}
+
+/** Every project and tag in use, with how many reagents and products have it; most used first. */
+export function projectsAndTags(items: Item[]): { projects: LabelCount[]; tags: LabelCount[] } {
+  const count = (names: (i: Item) => string[]) => {
+    const m = new Map<string, LabelCount>()
+    for (const i of items)
+      for (const raw of new Set(names(i))) {
+        const name = raw.trim()
+        if (!name) continue
+        const c = m.get(name) ?? { name, reagents: 0, products: 0 }
+        if (i.kind === 'reagent') c.reagents++
+        else c.products++
+        m.set(name, c)
+      }
+    return [...m.values()].sort((a, b) => b.reagents + b.products - (a.reagents + a.products) || a.name.localeCompare(b.name))
+  }
+  return { projects: count((i) => [i.project]), tags: count((i) => i.tags) }
+}

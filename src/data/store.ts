@@ -3,7 +3,7 @@ import { backend, type Feed } from './backend'
 import { changedIds, idsOf, opsToReach, pick, type HistoryEntry } from './history'
 import { applyOp, OpError, type Op } from './ops'
 import { opProblem, type Role, type Session } from './permissions'
-import { emptySnapshot, type ActivityEntry, type Snapshot } from './types'
+import { DEFAULT_SETTINGS, emptySnapshot, type ActivityEntry, type LabSettings, type Snapshot } from './types'
 
 export type Status = 'loading' | 'online' | 'offline' | 'error'
 export type Toast = { text: string; tone: 'info' | 'error' } | null
@@ -34,6 +34,8 @@ interface State {
   undoCount: number
   redoCount: number
   shortcutsOpen: boolean
+  /** Lab-wide settings (getting-old months, the lab's own categories). */
+  settings: LabSettings
 
   /** history: false = not an undoable step (undo/redo themselves). */
   mutate: (op: Op, opts?: { history?: boolean }) => Promise<boolean>
@@ -81,6 +83,7 @@ export const useStore = create<State>()((set, get) => ({
   undoCount: 0,
   redoCount: 0,
   shortcutsOpen: false,
+  settings: DEFAULT_SETTINGS,
 
   async mutate(op, opts = {}) {
     const { status, showToast } = get()
@@ -327,6 +330,7 @@ export function startSync() {
   })
   start()
   watchRole(useStore.getState().user)
+  const offSettings = backend.watchSettings((settings) => useStore.setState({ settings }), (e) => console.error(e))
   const offUser = useStore.subscribe((s, prev) => {
     if (s.user?.uid !== prev.user?.uid) {
       start()
@@ -341,6 +345,7 @@ export function startSync() {
     stop()
     stopRole()
     offSession()
+    offSettings()
     offUser()
     clearInterval(timer)
   }

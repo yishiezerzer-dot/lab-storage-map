@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Link2, Lock, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/app/PageHeader'
 import { StructureField } from '@/components/chem/StructureField'
 import { useAnalysis } from '@/components/chem/StructureImage'
@@ -13,9 +14,11 @@ import { useStore } from '@/data/store'
 import { makeItem, type Item, type ItemKind, type ItemLink, type Snapshot } from '@/data/types'
 import { categoryChoices, UNIT_CHOICES } from '@/lib/categories'
 import { KIND_LABEL, splitList } from '@/lib/items'
+import { setPhoto, usePhoto } from '@/lib/photos'
 import { toNum } from '@/ui/fields'
 import { LocationPicker } from './LocationPicker'
 import { FormField, Section } from './parts'
+import { PhotoField } from './PhotoField'
 import { PubChemFill } from './PubChemFill'
 
 /** /reagents/new, /reagents/:id/edit (and the same for products). */
@@ -93,6 +96,9 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
         }),
     ),
   )
+  // The photo: undefined = unchanged, a data URL = new, null = removed.
+  const { photo: savedPhoto } = usePhoto(item?.id)
+  const [photo, setPhotoDraft] = useState<string | null | undefined>(undefined)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((cur) => ({ ...cur, [key]: value }))
   const text = (key: keyof Draft) => ({ value: String(d[key] ?? ''), onChange: (e: { target: { value: string } }) => set(key, e.target.value as never) })
 
@@ -125,7 +131,15 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
     setBusy(true)
     const ok = await mutate({ type: 'upsert', entity: 'items', record: { id: d.id, ...(item ? { version: item.version } : {}), ...values } })
     setBusy(false)
-    if (ok) navigate(`${label.path}/${d.id}`, { replace: true })
+    if (!ok) return
+    // The photo follows the item: saved after it, and private exactly when the item is.
+    const keep = photo !== undefined ? photo : item && item.private !== d.private ? savedPhoto : undefined
+    if (keep !== undefined && (keep || savedPhoto)) {
+      await setPhoto({ id: d.id, private: d.private, owner: item?.owner || user?.uid || '' }, keep).catch((e: Error) =>
+        toast.error(`The ${label.one} was saved, but its photo wasn't: ${e.message}`),
+      )
+    }
+    navigate(`${label.path}/${d.id}`, { replace: true })
   }
 
   const setLink = (i: number, patch: Partial<ItemLink>) => set('links', d.links.map((l, j) => (j === i ? { ...l, ...patch } : l)))
@@ -138,10 +152,10 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
         void save()
       }}
     >
-      <PageHeader eyebrow={item ? `Edit ${label.one}` : `New ${label.one}`} title={d.name.trim() || (item ? 'Unnamed' : `Add a ${label.one}`)} />
+      <PageHeader help="adding-items" eyebrow={item ? `Edit ${label.one}` : `New ${label.one}`} title={d.name.trim() || (item ? 'Unnamed' : `Add a ${label.one}`)} />
 
       <div className="grid grid-cols-1 gap-4">
-        <Section title="What it is">
+        <Section title="What it is" tour="form-structure">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <FormField label="Name" htmlFor="f-name" className="sm:col-span-2">
               <Input id="f-name" autoFocus={!item} required placeholder={kind === 'reagent' ? 'e.g. Glycine' : 'e.g. Gly-Gly, batch 3'} dir="auto" {...text('name')} />
@@ -196,9 +210,12 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
               </datalist>
             </FormField>
           </div>
+          <FormField label="Photo" hint="The bottle or its label, to spot it on the shelf. Made small before it is saved." className="mt-3.5">
+            <PhotoField value={photo === undefined ? savedPhoto : photo} onChange={setPhotoDraft} />
+          </FormField>
         </Section>
 
-        <Section title="How much, and where">
+        <Section title="How much, and where" tour="form-location">
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <FormField label="Amount" htmlFor="f-qty">
               <Input id="f-qty" inputMode="decimal" className="tabular" {...text('quantity')} />

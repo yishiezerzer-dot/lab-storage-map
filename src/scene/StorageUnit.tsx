@@ -11,7 +11,7 @@ import { DrawerHandle, UnitFront } from './UnitFront'
 const ACCENT = '#2563eb'
 const EDGE = '#8a94a0'
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-const noRaycast = () => null
+const noRaycast = () => null // swapped back for THREE.Mesh.prototype.raycast (undefined would not restore it)
 /** Resize/move grips are drawn on top of everything, so they must also win clicks over nearer units. */
 const onGrip = (e: ThreeEvent<PointerEvent | MouseEvent>) => e.intersections.some((i) => i.object.userData.unitGrip)
 /** 10 cm steps; hold Alt for free placement. */
@@ -109,7 +109,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
       ) : (
         <>
           {/* Outline + click target for the whole unit. */}
-          <mesh position={[0, h / 2, 0]} onClick={(e) => onClick(e)} raycast={open ? noRaycast : undefined}>
+          <mesh position={[0, h / 2, 0]} onClick={(e) => onClick(e)} raycast={open ? noRaycast : THREE.Mesh.prototype.raycast}>
             <boxGeometry args={[w, h, d]} />
             <meshStandardMaterial color={color} transparent opacity={open ? 0 : 1} depthWrite={!open} />
             <Edges color={edgeColor} lineWidth={selected ? 2 : 1} />

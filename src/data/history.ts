@@ -2,9 +2,7 @@
 // writes the remembered rows back as one batch, at their current versions, so it also undoes the
 // cascades (deleting a cabinet removes its shelves and items; undo brings all of them back).
 import { applyOp, type AnyRecord, type Op } from './ops'
-import type { Entity, Snapshot } from './types'
-
-const ENTITIES: Entity[] = ['rooms', 'units', 'sections', 'items']
+import { ENTITIES, type Entity, type Snapshot } from './types'
 
 /** Rows by entity and id; null = the row did not exist. */
 export type Rows = Record<Entity, Record<string, AnyRecord | null>>
@@ -57,7 +55,7 @@ export function opsToReach(db: Snapshot, target: Rows): Op[] {
   const ops: Op[] = []
   let cur = db
   const push = (op: Op) => {
-    cur = applyOp(cur, op, '', '').db
+    cur = applyOp(cur, op, { uid: '', name: '' }, '').db
     ops.push(op)
   }
   for (const e of ENTITIES) {

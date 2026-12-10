@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Feed } from './backend'
+import { OpError } from './ops'
 
-// In-memory localStorage for prefs/cache.
 const mem = new Map<string, string>()
 vi.stubGlobal('localStorage', {
   getItem: (k: string) => mem.get(k) ?? null,
@@ -8,71 +9,98 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void mem.delete(k),
 })
 
-const fetchAll = vi.fn()
-const mutate = vi.fn()
-vi.mock('./api', () => ({ api: { isMock: false, fetchAll: (...a: unknown[]) => fetchAll(...a), mutate: (...a: unknown[]) => mutate(...a) } }))
+// A fake backend: the test pushes feeds and decides what a save returns.
+let push: (feed: Feed) => void = () => {}
+let subscribedAs: (string | null)[] = []
+const commit = vi.fn()
+vi.mock('./backend', () => ({
+  backend: {
+    kind: 'firebase',
+    subscribe: (uid: string | null, onFeed: (f: Feed) => void) => {
+      subscribedAs.push(uid)
+      push = onFeed
+      return () => {}
+    },
+    commit: (...a: unknown[]) => commit(...a),
+  },
+}))
 
-const { useStore } = await import('./store')
+const { useStore, startSync } = await import('./store')
 const { starterSnapshot } = await import('./starter')
+const DANA = { uid: 'u-dana', name: 'Dana' }
+const feed = (over: Partial<Feed> = {}): Feed => ({ db: starterSnapshot(), activity: [], fromCache: false, ...over })
 
 beforeEach(() => {
-  fetchAll.mockReset()
-  mutate.mockReset()
+  commit.mockReset()
   mem.clear()
-  mem.set('lsm-passcode', 'pw')
-  mem.set('lsm-who', 'Dana')
-  useStore.setState({ db: starterSnapshot(), status: 'loading', saving: 0, toast: null })
+  subscribedAs = []
+  useStore.setState({ db: starterSnapshot(), status: 'online', saving: 0, toast: null, user: DANA, authOpen: false })
 })
 
 describe('store sync', () => {
-  it('goes offline (read-only) when the Sheet is unreachable but a copy exists', async () => {
-    fetchAll.mockRejectedValue(new Error('network'))
-    await useStore.getState().load()
-    expect(useStore.getState().status).toBe('offline')
-    expect(await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })).toBe(false)
-    expect(mutate).not.toHaveBeenCalled()
-    expect(useStore.getState().toast?.text).toMatch(/Offline/)
-  })
-
-  it('comes back online and caches what it loaded', async () => {
-    fetchAll.mockResolvedValue(starterSnapshot())
-    await useStore.getState().load()
+  it('shows what the backend sends, and resubscribes when someone signs in or out', () => {
+    useStore.setState({ user: null })
+    const stop = startSync()
+    push(feed({ activity: [{ id: 'a', at: 'x', uid: 'u', who: 'Ann', action: 'create', entity: 'items', entityId: 'i', name: 'N', details: '', private: false, owner: '' }] }))
     expect(useStore.getState().status).toBe('online')
-    expect(mem.get('lsm-cache-v1')).toBeTruthy()
+    expect(useStore.getState().activity).toHaveLength(1)
+    useStore.setState({ user: DANA })
+    expect(subscribedAs).toEqual([null, 'u-dana'])
+    stop()
   })
 
-  it('applies a change optimistically, then keeps the Sheet’s answer', async () => {
-    useStore.setState({ status: 'online' })
-    const server = starterSnapshot()
-    server.items[0].quantity = 42
+  it('is read-only while only a cached copy is available', async () => {
+    const stop = startSync()
+    useStore.setState({ status: 'offline' })
+    expect(await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })).toBe(false)
+    expect(commit).not.toHaveBeenCalled()
+    expect(useStore.getState().toast?.text).toMatch(/Offline/)
+    stop()
+  })
+
+  it('applies a change at once, then keeps what was saved', async () => {
+    const saved = starterSnapshot()
+    saved.items[0].quantity = 42
     let seenOptimistic = -1
-    mutate.mockImplementation(async () => {
+    commit.mockImplementation(async () => {
       seenOptimistic = useStore.getState().db.items[0].quantity
-      return { ok: true, data: server }
+      return saved
     })
     expect(await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })).toBe(true)
     expect(seenOptimistic).toBe(starterSnapshot().items[0].quantity + 1)
     expect(useStore.getState().db.items[0].quantity).toBe(42)
-    expect(mutate.mock.calls[0][0]).toMatchObject({ passcode: 'pw', who: 'Dana' })
+    expect(commit.mock.calls[0][1]).toEqual(DANA)
   })
 
-  it('on a conflict shows the latest data and tells the user', async () => {
-    useStore.setState({ status: 'online' })
-    const latest = starterSnapshot()
-    latest.units[0].name = 'Renamed by someone else'
-    mutate.mockResolvedValue({ ok: false, error: 'conflict', message: 'x', data: latest })
-    const unit = useStore.getState().db.units[0]
-    expect(await useStore.getState().mutate({ type: 'upsert', entity: 'units', record: { ...unit, x: 1 } })).toBe(false)
-    expect(useStore.getState().db.units[0].name).toBe('Renamed by someone else')
+  it('holds back live updates during a save and applies the latest afterwards', async () => {
+    const stop = startSync()
+    push(feed())
+    const later = starterSnapshot()
+    later.items[0].name = 'Renamed elsewhere'
+    commit.mockImplementation(async () => {
+      push(feed({ db: later }))
+      expect(useStore.getState().db.items[0].name).toBe('Glycine')
+      return starterSnapshot()
+    })
+    await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })
+    expect(useStore.getState().db.items[0].name).toBe('Renamed elsewhere')
+    stop()
+  })
+
+  it('on a conflict rolls back and tells the user', async () => {
+    commit.mockRejectedValue(new OpError('conflict', 'x'))
+    const before = useStore.getState().db.items[0].quantity
+    expect(await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })).toBe(false)
+    expect(useStore.getState().db.items[0].quantity).toBe(before)
     expect(useStore.getState().toast?.text).toMatch(/Someone else/)
   })
 
-  it('forgets a rejected passcode and rolls back', async () => {
-    useStore.setState({ status: 'online' })
-    mutate.mockResolvedValue({ ok: false, error: 'bad_passcode', message: 'Wrong passcode' })
-    const before = useStore.getState().db.items[0].quantity
-    await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })
-    expect(useStore.getState().db.items[0].quantity).toBe(before)
-    expect(mem.has('lsm-passcode')).toBe(false)
+  it('asks to sign in first, and does nothing if that is cancelled', async () => {
+    useStore.setState({ user: null })
+    const pending = useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })
+    expect(useStore.getState().authOpen).toBe(true)
+    useStore.getState().cancelAuth()
+    expect(await pending).toBe(false)
+    expect(commit).not.toHaveBeenCalled()
   })
 })

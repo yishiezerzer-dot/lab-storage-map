@@ -1,4 +1,4 @@
-// Shapes of the four Sheet tabs. Column names in the Sheet match these keys 1:1.
+// The data the app works on. In Firestore it is stored bundled (see bundles.ts); in memory it is one Snapshot.
 
 export type UnitType =
   | 'cabinet'
@@ -73,15 +73,73 @@ export interface Section {
   version: number
 }
 
+export type ItemKind = 'reagent' | 'product'
+
+/** A link to a file kept elsewhere (Google Drive spectra, safety sheets…). */
+export interface ItemLink {
+  label: string
+  url: string
+}
+
+/** A reagent (bought or given) or a product (made in the lab). */
 export interface Item {
   id: string
+  kind: ItemKind
+  /** Shelf or drawer it sits on; '' = no location yet. */
   sectionId: string
   name: string
+  synonyms: string[]
+  /** Lab code / label on the bottle. */
+  code: string
+  cas: string
+  pubchemCid: string
+  smiles: string
+  molfile: string
+  category: string
+  supplier: string
+  catalogNo: string
+  lot: string
+  purity: string
+  hazard: string
+  containerSize: string
   quantity: number
   unit: string
-  category: string
+  /** Low-stock warning below this amount; 0 = no warning. */
+  minQuantity: number
+  receivedAt: string
+  openedAt: string
+  expiresAt: string
+  /** Private items are seen only by their owner, everywhere in the app. */
+  private: boolean
+  /** User id of the person the item belongs to (its creator unless handed over). */
+  owner: string
+  ownerName: string
+  tags: string[]
+  project: string
   notes: string
+  links: ItemLink[]
+  photoId: string
   isExample: boolean
+  createdBy: string
+  createdAt: string
+  updatedBy: string
+  updatedAt: string
+  version: number
+}
+
+export type ReorderStatus = 'needed' | 'ordered' | 'arrived'
+
+/** "We need more X": anyone signed in adds one; it moves from needed to ordered to arrived. */
+export interface ReorderRequest {
+  id: string
+  name: string
+  /** The item it refers to, if any. */
+  itemId: string
+  amount: string
+  note: string
+  status: ReorderStatus
+  requestedBy: string
+  requestedAt: string
   updatedBy: string
   updatedAt: string
   version: number
@@ -92,20 +150,81 @@ export interface Snapshot {
   units: Unit[]
   sections: Section[]
   items: Item[]
+  reorder: ReorderRequest[]
 }
 
 export type Entity = keyof Snapshot
 
-export interface LogEntry {
-  timestamp: string
-  who: string
-  action: string
-  entity: string
-  entityId: string
-  details: string
+/** The person making a change. uid is the sign-in account id. */
+export interface Actor {
+  uid: string
+  name: string
 }
 
-export const emptySnapshot = (): Snapshot => ({ rooms: [], units: [], sections: [], items: [] })
+export type ActivityAction = 'create' | 'update' | 'delete' | 'move' | 'use' | 'adjust' | 'loadStarter'
 
-export const isEmptySnapshot = (s: Snapshot) =>
-  s.rooms.length === 0 && s.units.length === 0 && s.sections.length === 0 && s.items.length === 0
+/** One line of the change feed: who did what, when, to which thing. */
+export interface ActivityEntry {
+  id: string
+  at: string
+  uid: string
+  who: string
+  action: ActivityAction
+  entity: Entity | 'all'
+  entityId: string
+  /** Name of the thing changed, as it was at the time. */
+  name: string
+  details: string
+  /** Changes to a private item are seen only by its owner. */
+  private: boolean
+  owner: string
+}
+
+export const ENTITIES: Entity[] = ['rooms', 'units', 'sections', 'items', 'reorder']
+
+export const emptySnapshot = (): Snapshot => ({ rooms: [], units: [], sections: [], items: [], reorder: [] })
+
+export const isEmptySnapshot = (s: Snapshot) => ENTITIES.every((e) => s[e].length === 0)
+
+/** A complete item from a partial one: every field has a value (Firestore rejects undefined). */
+export function makeItem(p: Partial<Item> & { id: string }): Item {
+  return {
+    kind: 'reagent',
+    sectionId: '',
+    name: '',
+    synonyms: [],
+    code: '',
+    cas: '',
+    pubchemCid: '',
+    smiles: '',
+    molfile: '',
+    category: '',
+    supplier: '',
+    catalogNo: '',
+    lot: '',
+    purity: '',
+    hazard: '',
+    containerSize: '',
+    quantity: 0,
+    unit: '',
+    minQuantity: 0,
+    receivedAt: '',
+    openedAt: '',
+    expiresAt: '',
+    private: false,
+    owner: '',
+    ownerName: '',
+    tags: [],
+    project: '',
+    notes: '',
+    links: [],
+    photoId: '',
+    isExample: false,
+    createdBy: '',
+    createdAt: '',
+    updatedBy: '',
+    updatedAt: '',
+    version: 1,
+    ...p,
+  }
+}

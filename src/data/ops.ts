@@ -1,34 +1,48 @@
-// The edit operations, as pure functions. apps-script/Code.gs carries a plain-JS copy of
-// applyOp; src/data/contract.test.ts runs the same cases against both so they cannot drift.
-import type { Entity, Item, LogEntry, Room, Section, Snapshot, Unit } from './types'
+// The edit operations, as pure functions over a Snapshot. Both backends (Firestore and the
+// in-browser stand-in) run every change through applyOp, so the app shows exactly what gets saved.
+import {
+  ENTITIES,
+  makeItem,
+  type ActivityAction,
+  type ActivityEntry,
+  type Actor,
+  type Entity,
+  type Item,
+  type ReorderRequest,
+  type Room,
+  type Section,
+  type Snapshot,
+  type Unit,
+} from './types'
 
 export type AnyRecord = { id: string; version?: number; [key: string]: unknown }
 /** A row to create (no version) or update (version = the version it was read at). */
-export type OpRecord = { id: string } & (Partial<Room> | Partial<Unit> | Partial<Section> | Partial<Item>)
+export type OpRecord = { id: string } & (
+  | Partial<Room>
+  | Partial<Unit>
+  | Partial<Section>
+  | Partial<Item>
+  | Partial<ReorderRequest>
+)
 
 export type Op =
   /** Create (no existing id) or update (record.version must equal the stored version). */
   | { type: 'upsert'; entity: Entity; record: OpRecord }
   /** Delete with cascade: room (and its extra pieces) > units > sections > items. */
   | { type: 'delete'; entity: Entity; id: string }
-  /** Change an item's quantity by a delta, so simultaneous +/- from two people both count. */
+  /** Change an item's amount by a delta, so simultaneous +/- from two people both count. */
   | { type: 'adjust'; id: string; delta: number }
-  /** Fill an empty Sheet. Refused if anything is already there. */
+  /** "Used some": lower the amount and note it in the change feed. Sets the opened date on first use. */
+  | { type: 'use'; id: string; amount: number }
+  /** Fill an empty database. Refused if anything is already there. */
   | { type: 'loadStarter'; data: Snapshot }
   /** Several edits applied together or not at all (a room resize plus the shifts that keep its cabinets in place). */
   | { type: 'batch'; ops: Op[] }
 
-export type ErrorCode = 'conflict' | 'bad_passcode' | 'not_found' | 'not_empty' | 'invalid' | 'server'
+export type ErrorCode = 'conflict' | 'not_allowed' | 'not_found' | 'not_empty' | 'invalid' | 'server'
 
-export interface MutateRequest {
-  passcode: string
-  who: string
-  op: Op
-}
-
-export type MutateResponse =
-  | { ok: true; data: Snapshot }
-  | { ok: false; error: ErrorCode; message: string; data?: Snapshot }
+/** An activity line before the backend gives it an id. */
+export type ActivityDraft = Omit<ActivityEntry, 'id'>
 
 export class OpError extends Error {
   code: ErrorCode
@@ -38,10 +52,11 @@ export class OpError extends Error {
   }
 }
 
-const PARENT: Partial<Record<Entity, { key: string; entity: Entity }>> = {
+const PARENT: Partial<Record<Entity, { key: string; entity: Entity; optional?: boolean }>> = {
   units: { key: 'roomId', entity: 'rooms' },
   sections: { key: 'unitId', entity: 'units' },
-  items: { key: 'sectionId', entity: 'sections' },
+  // An item may have no location yet ('').
+  items: { key: 'sectionId', entity: 'sections', optional: true },
 }
 
 const CHILD: Partial<Record<Entity, { key: string; entity: Entity }>> = {
@@ -50,43 +65,89 @@ const CHILD: Partial<Record<Entity, { key: string; entity: Entity }>> = {
   sections: { key: 'sectionId', entity: 'items' },
 }
 
-const ENTITIES: Entity[] = ['rooms', 'units', 'sections', 'items']
+/** Entities whose rows carry who changed them last and when. */
+const STAMPED: Entity[] = ['items', 'reorder']
 
 function clone(db: Snapshot): Snapshot {
-  return { rooms: [...db.rooms], units: [...db.units], sections: [...db.sections], items: [...db.items] }
+  return {
+    rooms: [...db.rooms],
+    units: [...db.units],
+    sections: [...db.sections],
+    items: [...db.items],
+    reorder: [...db.reorder],
+  }
 }
 
-export function applyOp(db: Snapshot, op: Op, who: string, now: string): { db: Snapshot; log: LogEntry[] } {
+const label = (r: AnyRecord | undefined) => String(r?.name ?? r?.label ?? '')
+const today = (now: string) => now.slice(0, 10)
+const trim = (n: number) => +n.toFixed(6)
+
+export function applyOp(db: Snapshot, op: Op, actor: Actor, now: string): { db: Snapshot; log: ActivityDraft[] } {
   const next = clone(db)
-  const log: LogEntry[] = []
+  const log: ActivityDraft[] = []
   const rows = (e: Entity) => next[e] as unknown as AnyRecord[]
   const setRows = (e: Entity, r: AnyRecord[]) => {
     ;(next as unknown as Record<Entity, AnyRecord[]>)[e] = r
   }
-  const note = (action: string, entity: string, entityId: string, details: string) =>
-    log.push({ timestamp: now, who, action, entity, entityId, details })
+  const note = (action: ActivityAction, entity: ActivityDraft['entity'], rec: AnyRecord | undefined, details = '') => {
+    const item = entity === 'items' ? (rec as Item | undefined) : undefined
+    log.push({
+      at: now,
+      uid: actor.uid,
+      who: actor.name,
+      action,
+      entity,
+      entityId: rec?.id ?? '',
+      name: label(rec),
+      details,
+      private: Boolean(item?.private),
+      owner: item?.private ? item.owner : '',
+    })
+  }
 
   if (op.type === 'upsert') {
     if (!ENTITIES.includes(op.entity)) throw new OpError('invalid', 'Unknown table ' + op.entity)
     const rec = op.record as AnyRecord
     if (!rec || !rec.id) throw new OpError('invalid', 'Record needs an id')
-    const parent = PARENT[op.entity]
-    if (parent && !rows(parent.entity).some((p) => p.id === rec[parent.key])) {
-      throw new OpError('invalid', 'Parent ' + parent.key + ' does not exist')
-    }
     const list = rows(op.entity)
     const i = list.findIndex((r) => r.id === rec.id)
-    const stamp = op.entity === 'items' ? { updatedBy: who, updatedAt: now } : {}
-    if (i === -1) {
-      list.push({ ...rec, ...stamp, version: 1 })
-      note('create', op.entity, rec.id, String(rec.name ?? rec.label ?? ''))
+    const cur = i === -1 ? undefined : list[i]
+    const parent = PARENT[op.entity]
+    if (parent) {
+      const parentId = String(rec[parent.key] ?? cur?.[parent.key] ?? '')
+      if (!(parent.optional && parentId === '') && !rows(parent.entity).some((p) => p.id === parentId)) {
+        throw new OpError('invalid', 'Parent ' + parent.key + ' does not exist')
+      }
+    }
+    const stamp = STAMPED.includes(op.entity) ? { updatedBy: actor.name, updatedAt: now } : {}
+
+    if (!cur) {
+      let row: AnyRecord = { ...rec, ...stamp, version: 1 }
+      if (op.entity === 'items') {
+        row = makeItem({
+          owner: actor.uid,
+          ownerName: actor.name,
+          ...(rec as Partial<Item>),
+          // Kept when a deleted item is brought back by undo.
+          createdBy: String(rec.createdBy ?? '') || actor.name,
+          createdAt: String(rec.createdAt ?? '') || now,
+          ...stamp,
+          id: rec.id,
+          version: 1,
+        }) as unknown as AnyRecord
+      } else if (op.entity === 'reorder') {
+        row = { status: 'needed', itemId: '', amount: '', note: '', ...rec, requestedBy: String(rec.requestedBy ?? '') || actor.name, requestedAt: String(rec.requestedAt ?? '') || now, ...stamp, version: 1 }
+      }
+      list.push(row)
+      note('create', op.entity, row)
     } else {
-      const cur = list[i]
       if (Number(rec.version) !== Number(cur.version)) {
         throw new OpError('conflict', 'Someone else changed this in the meantime')
       }
-      list[i] = { ...cur, ...rec, ...stamp, version: Number(cur.version) + 1 }
-      note('update', op.entity, rec.id, String(rec.name ?? rec.label ?? '') || String(cur.name ?? cur.label ?? ''))
+      const row = { ...cur, ...rec, ...stamp, version: Number(cur.version) + 1 }
+      list[i] = row
+      const moved = op.entity === 'items' && 'sectionId' in rec && rec.sectionId !== cur.sectionId
+      note(moved ? 'move' : 'update', op.entity, row)
     }
     return { db: next, log }
   }
@@ -99,48 +160,65 @@ export function applyOp(db: Snapshot, op: Op, who: string, now: string): { db: S
     let entity: Entity | undefined = op.entity
     let ids = new Set([op.id])
     if (op.entity === 'rooms') for (const r of rows('rooms')) if (r.partOf === op.id) ids.add(r.id)
+    let removedItems = 0
     while (entity) {
       const current: Entity = entity
       const removing = ids
+      if (current === 'items') removedItems += rows('items').filter((r) => removing.has(r.id)).length
       setRows(current, rows(current).filter((r) => !removing.has(r.id)))
       const child: { key: string; entity: Entity } | undefined = CHILD[current]
       if (!child) break
       ids = new Set(rows(child.entity).filter((r) => removing.has(String(r[child.key]))).map((r) => r.id))
       entity = ids.size ? child.entity : undefined
     }
-    note('delete', op.entity, op.id, String(target.name ?? target.label ?? ''))
+    const cascade = op.entity !== 'items' && removedItems ? `with ${removedItems} item${removedItems === 1 ? '' : 's'}` : ''
+    note('delete', op.entity, target, cascade)
     return { db: next, log }
   }
 
-  if (op.type === 'adjust') {
-    const delta = Number(op.delta)
-    if (!Number.isFinite(delta)) throw new OpError('invalid', 'Delta must be a number')
+  if (op.type === 'adjust' || op.type === 'use') {
+    const change = op.type === 'adjust' ? Number(op.delta) : -Number(op.amount)
+    if (!Number.isFinite(change)) throw new OpError('invalid', 'The amount must be a number')
+    if (op.type === 'use' && !(Number(op.amount) > 0)) throw new OpError('invalid', 'Enter how much you used')
     const i = next.items.findIndex((r) => r.id === op.id)
     if (i === -1) throw new OpError('not_found', 'Item no longer exists')
     const cur = next.items[i]
-    const quantity = Math.max(0, Number(cur.quantity) + delta)
-    next.items[i] = { ...cur, quantity, updatedBy: who, updatedAt: now, version: cur.version + 1 }
-    note('adjust', 'items', op.id, cur.name + ': ' + cur.quantity + ' -> ' + quantity)
+    const quantity = trim(Math.max(0, cur.quantity + change))
+    const row: Item = {
+      ...cur,
+      quantity,
+      ...(op.type === 'use' && !cur.openedAt ? { openedAt: today(now) } : {}),
+      updatedBy: actor.name,
+      updatedAt: now,
+      version: cur.version + 1,
+    }
+    next.items[i] = row
+    const unit = cur.unit ? ' ' + cur.unit : ''
+    note(
+      op.type,
+      'items',
+      row as unknown as AnyRecord,
+      op.type === 'use' ? `used ${trim(Number(op.amount))}${unit}, ${quantity}${unit} left` : `${cur.quantity} → ${quantity}${unit}`,
+    )
     return { db: next, log }
   }
 
   if (op.type === 'loadStarter') {
-    if (ENTITIES.some((e) => db[e].length > 0)) throw new OpError('not_empty', 'The Sheet already has data')
-    const data = op.data
+    if (ENTITIES.some((e) => db[e].length > 0)) throw new OpError('not_empty', 'The database already has data')
     for (const e of ENTITIES) {
-      setRows(e, (data[e] as unknown as AnyRecord[]).map((r) => ({ ...r, version: 1 })))
+      setRows(e, ((op.data[e] ?? []) as unknown as AnyRecord[]).map((r) => ({ ...r, version: 1 })))
     }
-    note('loadStarter', 'all', '', data.units.length + ' units, ' + data.items.length + ' items')
+    note('loadStarter', 'all', undefined, op.data.units.length + ' units, ' + op.data.items.length + ' example items')
     return { db: next, log }
   }
 
   if (op.type === 'batch') {
     if (!Array.isArray(op.ops) || op.ops.some((o) => !o || o.type === 'batch' || o.type === 'loadStarter')) {
-      throw new OpError('invalid', 'A batch holds upserts, deletes and adjusts only')
+      throw new OpError('invalid', 'A batch holds upserts, deletes and amount changes only')
     }
     let cur = next
     for (const o of op.ops) {
-      const out = applyOp(cur, o, who, now)
+      const out = applyOp(cur, o, actor, now)
       cur = out.db
       log.push(...out.log)
     }
@@ -150,7 +228,7 @@ export function applyOp(db: Snapshot, op: Op, who: string, now: string): { db: S
   throw new OpError('invalid', 'Unknown operation')
 }
 
-// ---- Coercion of rows coming back from the Sheet (numbers may arrive as strings, empty cells as '') ----
+// ---- Coercion of stored rows (older or hand-edited documents may miss fields) ----
 
 const num = (v: unknown, d = 0) => {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''))
@@ -158,12 +236,58 @@ const num = (v: unknown, d = 0) => {
 }
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const bool = (v: unknown) => v === true || String(v).toLowerCase() === 'true'
+const strs = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : [])
 const rot = (v: unknown) => {
   const r = ((Math.round(num(v) / 90) * 90) % 360 + 360) % 360
   return r as 0 | 90 | 180 | 270
 }
 
-export function normalizeSnapshot(raw: Partial<Record<Entity, Record<string, unknown>[]>>): Snapshot {
+export function normalizeItem(r: Record<string, unknown>): Item {
+  const links = Array.isArray(r.links) ? (r.links as Record<string, unknown>[]) : []
+  return makeItem({
+    id: str(r.id),
+    kind: r.kind === 'product' ? 'product' : 'reagent',
+    sectionId: str(r.sectionId),
+    name: str(r.name),
+    synonyms: strs(r.synonyms),
+    code: str(r.code),
+    cas: str(r.cas),
+    pubchemCid: str(r.pubchemCid),
+    smiles: str(r.smiles),
+    molfile: str(r.molfile),
+    category: str(r.category),
+    supplier: str(r.supplier),
+    catalogNo: str(r.catalogNo),
+    lot: str(r.lot),
+    purity: str(r.purity),
+    hazard: str(r.hazard),
+    containerSize: str(r.containerSize),
+    quantity: num(r.quantity),
+    unit: str(r.unit),
+    minQuantity: num(r.minQuantity),
+    receivedAt: str(r.receivedAt),
+    openedAt: str(r.openedAt),
+    expiresAt: str(r.expiresAt),
+    private: bool(r.private),
+    owner: str(r.owner),
+    ownerName: str(r.ownerName),
+    tags: strs(r.tags),
+    project: str(r.project),
+    notes: str(r.notes),
+    links: links.map((l) => ({ label: str(l?.label), url: str(l?.url) })).filter((l) => l.url),
+    photoId: str(r.photoId),
+    isExample: bool(r.isExample),
+    createdBy: str(r.createdBy),
+    createdAt: str(r.createdAt),
+    updatedBy: str(r.updatedBy),
+    updatedAt: str(r.updatedAt),
+    version: num(r.version, 1),
+  })
+}
+
+export type RawSnapshot = Partial<Record<Entity, Record<string, unknown>[]>>
+
+export function normalizeSnapshot(raw: RawSnapshot): Snapshot {
   const rows = (e: Entity) => (Array.isArray(raw[e]) ? raw[e]! : []).filter((r) => str(r.id) !== '')
   return {
     rooms: rows('rooms').map((r) => ({
@@ -181,7 +305,7 @@ export function normalizeSnapshot(raw: Partial<Record<Entity, Record<string, unk
       id: str(r.id),
       roomId: str(r.roomId),
       name: str(r.name),
-      type: (str(r.type) || 'cabinet') as Snapshot['units'][number]['type'],
+      type: (str(r.type) || 'cabinet') as Unit['type'],
       x: num(r.x),
       z: num(r.z),
       rotation: rot(r.rotation),
@@ -198,15 +322,16 @@ export function normalizeSnapshot(raw: Partial<Record<Entity, Record<string, unk
       label: str(r.label),
       version: num(r.version, 1),
     })),
-    items: rows('items').map((r) => ({
+    items: rows('items').map(normalizeItem),
+    reorder: rows('reorder').map((r) => ({
       id: str(r.id),
-      sectionId: str(r.sectionId),
       name: str(r.name),
-      quantity: num(r.quantity),
-      unit: str(r.unit),
-      category: str(r.category),
-      notes: str(r.notes),
-      isExample: bool(r.isExample),
+      itemId: str(r.itemId),
+      amount: str(r.amount),
+      note: str(r.note),
+      status: r.status === 'ordered' || r.status === 'arrived' ? r.status : 'needed',
+      requestedBy: str(r.requestedBy),
+      requestedAt: str(r.requestedAt),
       updatedBy: str(r.updatedBy),
       updatedAt: str(r.updatedAt),
       version: num(r.version, 1),

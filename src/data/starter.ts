@@ -8,7 +8,7 @@
 //   sz runs across it: the glovebox room and the bench room with 2 hoods are at +sz, Room 3 at -sz.
 // The app's world frame is that turned 180°: origin at the main entrance, x runs down the corridor and,
 // walking in, LEFT is small z and RIGHT is large z. Rotation 0 faces +z, 90 faces +x, 180 -z, 270 -x.
-import type { Item, Room, Rotation, Section, Snapshot, Unit, UnitType } from './types'
+import { makeItem, type Item, type Room, type Rotation, type Section, type Snapshot, type Unit, type UnitType } from './types'
 
 type Span = [number, number]
 /** Which way the unit's front faces, in the scan frame. */
@@ -190,34 +190,42 @@ unit('micro-bench-door', 'microscopy', 'Bench (door wall)', 'bench', [-7.0, -6.0
 
 // ---- Example items (isExample: true) so search works from day one. Delete them once real data is in. ----
 const items: Item[] = []
-function item(sectionId: string, name: string, quantity: number, unitLabel: string, category: string, notes = '') {
-  items.push({
-    id: `ex-${items.length + 1}`,
-    sectionId,
-    name,
-    quantity,
-    unit: unitLabel,
-    category,
-    notes,
-    isExample: true,
-    updatedBy: 'starter',
-    updatedAt: '',
-    version: 1,
-  })
+function item(
+  sectionId: string,
+  name: string,
+  quantity: number,
+  unitLabel: string,
+  category: string,
+  chem: { smiles?: string; cas?: string } = {},
+) {
+  items.push(
+    makeItem({
+      id: `ex-${items.length + 1}`,
+      sectionId,
+      name,
+      quantity,
+      unit: unitLabel,
+      category,
+      ...chem,
+      isExample: true,
+      createdBy: 'starter',
+      updatedBy: 'starter',
+    }),
+  )
 }
 
-item('amino-acids-s3', 'Glycine', 2, 'bottles', 'Amino acid')
-item('amino-acids-s3', 'L-Serine', 1, 'bottles', 'Amino acid')
-item('amino-acids-s4', 'Glycolic acid', 1, 'bottles', 'Hydroxy acid')
-item('amino-acids-s4', 'Lactic acid', 1, 'bottles', 'Hydroxy acid')
-item('salts-buffers-s2', 'Sodium chloride', 3, 'bottles', 'Salt')
-item('salts-buffers-s3', 'Tris base', 1, 'bottles', 'Buffer')
+item('amino-acids-s3', 'Glycine', 2, 'bottles', 'Amino acid', { smiles: 'NCC(=O)O', cas: '56-40-6' })
+item('amino-acids-s3', 'L-Serine', 1, 'bottles', 'Amino acid', { smiles: 'N[C@@H](CO)C(=O)O', cas: '56-45-1' })
+item('amino-acids-s4', 'Glycolic acid', 1, 'bottles', 'Hydroxy acid', { smiles: 'OCC(=O)O', cas: '79-14-1' })
+item('amino-acids-s4', 'Lactic acid', 1, 'bottles', 'Hydroxy acid', { smiles: 'CC(O)C(=O)O', cas: '50-21-5' })
+item('salts-buffers-s2', 'Sodium chloride', 3, 'bottles', 'Salt', { smiles: '[Na+].[Cl-]', cas: '7647-14-5' })
+item('salts-buffers-s3', 'Tris base', 1, 'bottles', 'Buffer', { smiles: 'NC(CO)(CO)CO', cas: '77-86-1' })
 item('salts-buffers-s3', 'PBS tablets', 2, 'packs', 'Buffer')
-item('fume-hood-1-d1', 'Methanol', 4, 'bottles', 'Solvent')
-item('fume-hood-1-d2', 'Dichloromethane', 2, 'bottles', 'Solvent')
+item('fume-hood-1-d1', 'Methanol', 4, 'bottles', 'Solvent', { smiles: 'CO', cas: '67-56-1' })
+item('fume-hood-1-d2', 'Dichloromethane', 2, 'bottles', 'Solvent', { smiles: 'ClCCl', cas: '75-09-2' })
 item('lcms-cabinet-1-s2', 'LC-MS vials 2 mL', 5, 'boxes', 'LCMS consumable')
 item('lcms-cabinet-1-s3', 'C18 column', 2, 'pcs', 'LCMS consumable')
-item('lcms-cabinet-2-s1', 'Acetonitrile (LC-MS grade)', 6, 'bottles', 'Solvent')
+item('lcms-cabinet-2-s1', 'Acetonitrile (LC-MS grade)', 6, 'bottles', 'Solvent', { smiles: 'CC#N', cas: '75-05-8' })
 item('freezer-20-d1', 'Calibration standards', 1, 'boxes', 'Standard')
 item('glass-fridge-s2', 'Buffer stocks (4 °C)', 4, 'bottles', 'Buffer')
 item('cryocube-s1', 'Sample rack A', 1, 'racks', 'Samples')
@@ -226,4 +234,4 @@ item('micro-cabinet-1-s2', 'Pipette tips 200 µL', 10, 'boxes', 'Tips')
 item('micro-cabinet-1-s3', 'Pipette tips 1000 µL', 6, 'boxes', 'Tips')
 item('micro-cabinet-2-s1', '96-well plates, flat bottom', 20, 'plates', 'Plates')
 
-export const starterSnapshot = (): Snapshot => structuredClone({ rooms, units, sections, items })
+export const starterSnapshot = (): Snapshot => structuredClone({ rooms, units, sections, items, reorder: [] })

@@ -1,6 +1,7 @@
-// URL of the Apps Script web app (Deploy → Web app → copy the URL ending in /exec).
-// Leave empty to run on the built-in mock API, which keeps its data in this browser only.
-export const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbxR32qiVwFZVLfyzIi9KSHwtIOqB2ckKcZfxipDAt87DIwa16vfkA_tvU6MTwuK7fZx/exec'
+import type { FirebaseOptions } from 'firebase/app'
 
-/** Passcode accepted by the mock API (local development only). */
-export const MOCK_PASSCODE = 'lab'
+// The lab's Firebase project (Firebase console → Project settings → Your apps → Web app → config).
+// This config is not secret: it is meant to be in the website; the security rules protect the data.
+// While it is null the app runs on an in-browser stand-in that keeps its data in this browser only.
+// (The old Google Sheet backend is retired; the Sheet stays as an archive.)
+export const FIREBASE_CONFIG: FirebaseOptions | null = null

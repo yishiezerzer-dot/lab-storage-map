@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { changedIds, opsToReach, pick } from './history'
 import { applyOp, type Op } from './ops'
 import { starterSnapshot } from './starter'
-import type { Snapshot } from './types'
+import { emptySnapshot, type Snapshot } from './types'
 
-const run = (db: Snapshot, op: Op) => applyOp(db, op, 't', '2026-12-09').db
+const T = { uid: 't', name: 't' }
+const run = (db: Snapshot, op: Op) => applyOp(db, op, T, '2026-12-09').db
 const base = () => run(starterSnapshot(), { type: 'batch', ops: [] })
-const loaded = () => applyOp({ rooms: [], units: [], sections: [], items: [] }, { type: 'loadStarter', data: starterSnapshot() }, 't', '').db
+const loaded = () => applyOp(emptySnapshot(), { type: 'loadStarter', data: starterSnapshot() }, T, '').db
 // Compares content only: versions and stamps change, and restored rows come back at the end of their table.
 const noVersions = (db: Snapshot) => {
-  const plain = JSON.parse(JSON.stringify(db, (k, v) => (k === 'version' || k === 'updatedAt' || k === 'updatedBy' ? undefined : v)))
+  const plain = JSON.parse(JSON.stringify(db, (k, v) => (k === 'version' || k === 'updatedAt' || k === 'updatedBy' || k === 'createdAt' || k === 'createdBy' ? undefined : v)))
   for (const k of Object.keys(plain)) plain[k].sort((a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id))
   return plain
 }

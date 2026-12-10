@@ -1,14 +1,12 @@
-// The app's fixed UI around the 3D map: toolbar, passcode prompt, empty state, toast.
+// The fixed UI around the 3D map: toolbar, sign-in prompt, empty state, toast.
 import { Box, BrickWall, CloudOff, Home, Keyboard, Loader2, LockOpen, Lock, Plus, Redo2, SquareDashed, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { prefs } from '@/data/cache'
 import { newId } from '@/data/ops'
-import { isMockApi, useStore } from '@/data/store'
+import { isStandIn, useStore } from '@/data/store'
 import { starterSnapshot } from '@/data/starter'
-import { MOCK_PASSCODE } from '@/config'
 import { Field } from './fields'
 import { RoomsDialog } from './RoomsDialog'
 
@@ -174,11 +172,11 @@ function StatusBadge() {
         <CloudOff className="size-3.5" /> Offline · read-only
       </span>
     )
-  if (isMockApi)
+  if (isStandIn)
     return (
       <span
         className="hidden h-8 items-center rounded-full bg-violet-50 px-3 text-xs font-medium text-violet-700 ring-1 ring-violet-200 lg:flex"
-        title={`Not connected to the Google Sheet yet. Data stays in this browser. Passcode: ${MOCK_PASSCODE}`}
+        title="Not connected to the lab database yet. Data stays in this browser."
       >
         Demo data
       </span>
@@ -191,37 +189,38 @@ export function AuthDialog() {
   return open ? <AuthForm /> : null
 }
 
-/** Mounted fresh each time the prompt opens, so a rejected passcode is not kept around. */
+/** Test sign-in while the app runs on the stand-in; Google sign-in replaces it when Firebase is connected. */
 function AuthForm() {
   const { submitAuth, cancelAuth } = useStore.getState()
-  const [who, setWho] = useState(prefs.who)
-  const [passcode, setPasscode] = useState('')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const valid = name.trim() !== '' && /^\S+@\S+\.\S+$/.test(email.trim())
   return (
     <Dialog open onOpenChange={(o) => !o && cancelAuth()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Who's editing?</DialogTitle>
+          <DialogTitle>Sign in to make changes</DialogTitle>
           <DialogDescription>
-            Your name is saved with each change. The lab passcode is asked once on this device.
-            {isMockApi && <> (Demo mode passcode: “{MOCK_PASSCODE}”.)</>}
+            Test sign-in: the app is not connected to the lab database yet, so any name and email work. Your name is
+            shown with each change you make.
           </DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            if (who.trim() && passcode.trim()) submitAuth(who, passcode)
+            if (valid) submitAuth(name, email)
           }}
         >
           <Field label="Your name">
-            <Input autoFocus value={who} onChange={(e) => setWho(e.target.value)} autoComplete="name" />
+            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
           </Field>
-          <Field label="Lab passcode">
-            <Input type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="off" />
+          <Field label="Email">
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           </Field>
           <DialogFooter>
-            <Button type="submit" disabled={!who.trim() || !passcode.trim()}>
-              Continue
+            <Button type="submit" disabled={!valid}>
+              Sign in
             </Button>
           </DialogFooter>
         </form>
@@ -240,7 +239,7 @@ export function EmptyState() {
     return (
       <Centered>
         <CloudOff className="mx-auto size-8 text-slate-400" />
-        <h2 className="mt-3 text-base font-semibold text-slate-900">Can't reach the inventory Sheet</h2>
+        <h2 className="mt-3 text-base font-semibold text-slate-900">Can't reach the lab database</h2>
         <p className="mt-1 text-sm text-slate-500">Check the connection and reload the page.</p>
       </Centered>
     )

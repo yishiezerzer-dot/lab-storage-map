@@ -1,9 +1,8 @@
 import { create } from 'zustand'
-import { api } from './api'
-import { prefs, readCache, writeCache } from './cache'
+import { backend, type Feed } from './backend'
 import { changedIds, idsOf, opsToReach, pick, type HistoryEntry } from './history'
 import { applyOp, OpError, type Op } from './ops'
-import { emptySnapshot, type Snapshot } from './types'
+import { emptySnapshot, type ActivityEntry, type Actor, type Snapshot } from './types'
 
 export type Status = 'loading' | 'online' | 'offline' | 'error'
 export type Toast = { text: string; tone: 'info' | 'error' } | null
@@ -11,6 +10,10 @@ export type FocusRequest = { kind: 'unit' | 'section' | 'overview'; id?: string;
 
 interface State {
   db: Snapshot
+  /** Change feed, newest first (public lines plus the signed-in person's private ones). */
+  activity: ActivityEntry[]
+  /** Who is signed in (null = signed out: read-only). */
+  user: Actor | null
   status: Status
   saving: number
   toast: Toast
@@ -27,7 +30,6 @@ interface State {
   redoCount: number
   shortcutsOpen: boolean
 
-  load: () => Promise<void>
   /** history: false = not an undoable step (undo/redo themselves). */
   mutate: (op: Op, opts?: { history?: boolean }) => Promise<boolean>
   undo: () => Promise<void>
@@ -39,11 +41,24 @@ interface State {
   setRoomTool: (on: boolean) => void
   flyTo: (kind: FocusRequest['kind'], id?: string) => void
   showToast: (text: string, tone?: 'info' | 'error') => void
-  submitAuth: (who: string, passcode: string) => void
+  /** Test sign-in of the stand-in backend (Google sign-in replaces it when Firebase is connected). */
+  submitAuth: (name: string, email: string) => void
   cancelAuth: () => void
+  signOut: () => void
 }
 
-let authResolver: ((ok: boolean) => void) | null = null
+let authResolver: ((user: Actor | null) => void) | null = null
+let pendingFeed: Feed | null = null
+const USER_KEY = 'lsm-user'
+
+function readUser(): Actor | null {
+  try {
+    const raw = localStorage.getItem(USER_KEY)
+    return raw ? (JSON.parse(raw) as Actor) : null
+  } catch {
+    return null
+  }
+}
 const undoStack: HistoryEntry[] = []
 const redoStack: HistoryEntry[] = []
 const HISTORY_LIMIT = 100
@@ -51,7 +66,9 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
 let nonce = 0
 
 export const useStore = create<State>()((set, get) => ({
-  db: readCache() ?? emptySnapshot(),
+  db: emptySnapshot(),
+  activity: [],
+  user: readUser(),
   status: 'loading',
   saving: 0,
   toast: null,
@@ -66,66 +83,44 @@ export const useStore = create<State>()((set, get) => ({
   redoCount: 0,
   shortcutsOpen: false,
 
-  async load() {
-    if (get().saving > 0) return // a save is in flight; its response carries fresh data
-    try {
-      const db = await api.fetchAll()
-      if (get().saving > 0) return
-      set({ db, status: 'online' })
-      writeCache(db)
-      dropStaleSelection()
-    } catch {
-      const hasData = get().db.rooms.length > 0
-      set({ status: hasData ? 'offline' : 'error' })
-    }
-  },
-
   async mutate(op, opts = {}) {
     const { status, showToast } = get()
     if (status !== 'online') {
-      showToast('Offline: changes are disabled until the Sheet is reachable again.', 'error')
+      showToast('Offline: changes are disabled until the connection is back.', 'error')
       return false
     }
-    if (!(await ensureAuth())) return false
+    const user = await ensureUser()
+    if (!user) return false
 
     const before = get().db
     let optimistic: Snapshot
     try {
-      // Optimistic: show the change at once, then replace it with what the Sheet returns.
-      optimistic = applyOp(before, op, prefs.who, new Date().toISOString()).db
-      set({ db: optimistic })
+      // Optimistic: show the change at once, then replace it with what was saved.
+      optimistic = applyOp(before, op, user, new Date().toISOString()).db
     } catch (e) {
       showToast(e instanceof OpError ? e.message : 'Could not apply that change', 'error')
       return false
     }
-
-    set((s) => ({ saving: s.saving + 1 }))
+    set((s) => ({ db: optimistic, saving: s.saving + 1 }))
     try {
-      const res = await api.mutate({ passcode: prefs.passcode, who: prefs.who, op })
-      if (res.ok) {
-        set({ db: res.data })
-        writeCache(res.data)
-        if (opts.history !== false && op.type !== 'loadStarter') remember(before, optimistic, res.data)
-        return true
-      }
-      if (res.error === 'bad_passcode') {
-        prefs.passcode = ''
-        set({ db: before })
-        showToast('Wrong lab passcode. Try again.', 'error')
-      } else if (res.error === 'conflict') {
-        set({ db: res.data ?? before })
-        showToast('Someone else changed this a moment ago. Showing the latest version.', 'error')
-      } else {
-        set({ db: res.data ?? before })
-        showToast(res.message, 'error')
-      }
-      return false
-    } catch {
+      const saved = await backend.commit(op, user, before)
+      set({ db: saved })
+      if (opts.history !== false && op.type !== 'loadStarter') remember(before, optimistic, saved)
+      return true
+    } catch (e) {
       set({ db: before })
-      showToast('Could not reach the Sheet. Nothing was saved.', 'error')
+      if (e instanceof OpError && e.code === 'conflict') {
+        showToast('Someone else changed this a moment ago. Showing the latest version.', 'error')
+      } else if (e instanceof OpError) {
+        showToast(e.message, 'error')
+      } else {
+        console.error(e)
+        showToast('Could not save. Nothing was changed.', 'error')
+      }
       return false
     } finally {
       set((s) => ({ saving: s.saving - 1 }))
+      if (get().saving === 0 && pendingFeed) applyFeed(pendingFeed)
       dropStaleSelection()
     }
   },
@@ -169,18 +164,25 @@ export const useStore = create<State>()((set, get) => ({
     toastTimer = setTimeout(() => set({ toast: null }), 4500)
   },
 
-  submitAuth(who, passcode) {
-    prefs.who = who.trim()
-    prefs.passcode = passcode.trim()
-    set({ authOpen: false })
-    authResolver?.(true)
+  submitAuth(name, email) {
+    const user = { uid: 'standin:' + email.trim().toLowerCase(), name: name.trim() }
+    localStorage.setItem(USER_KEY, JSON.stringify(user))
+    set({ user, authOpen: false })
+    authResolver?.(user)
     authResolver = null
   },
 
   cancelAuth() {
     set({ authOpen: false })
-    authResolver?.(false)
+    authResolver?.(null)
     authResolver = null
+  },
+
+  signOut() {
+    localStorage.removeItem(USER_KEY)
+    undoStack.length = 0
+    redoStack.length = 0
+    set({ user: null, undoCount: 0, redoCount: 0 })
   },
 }))
 
@@ -219,9 +221,10 @@ async function travel(from: HistoryEntry[], to: HistoryEntry[], side: 'before' |
   if (editMode && unitId) select(unitId, null, false)
 }
 
-function ensureAuth(): Promise<boolean> {
-  if (prefs.passcode && prefs.who) return Promise.resolve(true)
-  authResolver?.(false)
+function ensureUser(): Promise<Actor | null> {
+  const { user } = useStore.getState()
+  if (user) return Promise.resolve(user)
+  authResolver?.(null)
   useStore.setState({ authOpen: true })
   return new Promise((resolve) => (authResolver = resolve))
 }
@@ -235,21 +238,58 @@ function dropStaleSelection() {
   }
 }
 
-/** Initial load, then refresh every 30 s while visible and whenever the tab regains focus. */
+// While the data comes only from the local cache, wait this long for the server before saying "offline".
+const SERVER_GRACE_MS = 4000
+let subscribedAt = 0
+let lastFeed: Feed | null = null
+
+function applyFeed(feed: Feed) {
+  pendingFeed = null
+  lastFeed = feed
+  const waiting = feed.fromCache && Date.now() - subscribedAt < SERVER_GRACE_MS
+  useStore.setState({
+    db: feed.db,
+    activity: feed.activity,
+    status: !feed.fromCache ? 'online' : waiting ? 'loading' : 'offline',
+  })
+  dropStaleSelection()
+}
+
+function onFeed(feed: Feed) {
+  // A save is in flight: its result is shown already; take the server's view once it is done.
+  if (useStore.getState().saving > 0) pendingFeed = feed
+  else applyFeed(feed)
+}
+
+function onError(error: Error) {
+  console.error(error)
+  const hasData = useStore.getState().db.rooms.length > 0
+  useStore.setState({ status: hasData ? 'offline' : 'error' })
+}
+
+/** Live updates of what the signed-in person may see; restarted when someone signs in or out. */
 export function startSync() {
-  const { load } = useStore.getState()
-  void load()
-  const refresh = () => {
-    if (document.visibilityState === 'visible') void load()
+  let stop = () => {}
+  const start = () => {
+    stop()
+    subscribedAt = Date.now()
+    lastFeed = null
+    useStore.setState({ status: 'loading' })
+    stop = backend.subscribe(useStore.getState().user?.uid ?? null, onFeed, onError)
   }
-  const timer = setInterval(refresh, 30_000)
-  window.addEventListener('focus', refresh)
-  document.addEventListener('visibilitychange', refresh)
+  start()
+  const offUser = useStore.subscribe((s, prev) => {
+    if (s.user?.uid !== prev.user?.uid) start()
+  })
+  // Re-judge "loading" vs "offline" once the grace period is over.
+  const timer = setInterval(() => {
+    if (lastFeed && useStore.getState().status === 'loading' && useStore.getState().saving === 0) applyFeed(lastFeed)
+  }, 1000)
   return () => {
+    stop()
+    offUser()
     clearInterval(timer)
-    window.removeEventListener('focus', refresh)
-    document.removeEventListener('visibilitychange', refresh)
   }
 }
 
-export const isMockApi = api.isMock
+export const isStandIn = backend.kind === 'standin'

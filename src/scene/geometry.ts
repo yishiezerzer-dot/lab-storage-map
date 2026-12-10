@@ -39,8 +39,8 @@ const rad = (deg: number) => (deg * Math.PI) / 180
 
 /** Unit centre on the floor, in world coordinates. */
 /** Wall cabinets hang above the benches and instruments sit on a bench top; the rest stands on the floor. */
-export const WALL_CABINET_BASE = 1.45
-export const BENCH_TOP = 0.9
+export const WALL_CABINET_BASE = 1.7
+export const BENCH_TOP = 0.95
 export const unitElevation = (unit: Unit) =>
   unit.type === 'wall_cabinet' ? WALL_CABINET_BASE : unit.type === 'instrument' ? BENCH_TOP : 0
 

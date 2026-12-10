@@ -1,57 +1,66 @@
-// Starter layout from the lab's hand sketch (2026-12-09), at roughly 2.5 cm per pixel of the photo, plus
-// the walkthrough video. Sizes and positions are approximate; everything can be adjusted in Edit mode.
+// Starter layout measured from the LiDAR scan of the lab (2026-12-09). Rooms, walls and units were read
+// off top-down and wall-by-wall views of the scan, so positions and sizes are real metres (to ~10 cm).
+// Everything can still be adjusted in Edit mode.
 //
-// World frame: origin at the main entrance, x runs along the corridor towards the exit, z runs across it.
-// Walking in, LEFT is small z and RIGHT is large z. Rotation 0 faces +z, 90 faces +x (towards the exit),
-// 180 faces -z, 270 faces -x (back towards the entrance).
+// The measurements below are written in the SCAN's own frame, so they can be checked against it:
+//   sx runs along the corridor: main entrance at sx 7.9, yellow exit door at sx -5.6;
+//   sz runs across it: the glovebox room and the bench room with 2 hoods are at +sz, Room 3 at -sz.
+// The app's world frame is that turned 180°: origin at the main entrance, x runs down the corridor and,
+// walking in, LEFT is small z and RIGHT is large z. Rotation 0 faces +z, 90 faces +x, 180 -z, 270 -x.
 import type { Item, Room, Rotation, Section, Snapshot, Unit, UnitType } from './types'
 
-// Spreads the layout out (rooms and spacing) without changing unit sizes. The positions below were
-// sketched at 1.0; raise this if things feel cramped.
-const SCALE = 1.3
-const sc = (v: number) => Math.round(v * SCALE * 100) / 100
+type Span = [number, number]
+/** Which way the unit's front faces, in the scan frame. */
+type Face = '+x' | '-x' | '+z' | '-z'
 
-const room = (id: string, name: string, x: number, z: number, width: number, depth: number, color: string, partOf = ''): Room => ({
-  id, name, x: sc(x), z: sc(z), width: sc(width), depth: sc(depth), color, partOf, version: 1,
-})
+const r2 = (v: number) => Math.round(v * 100) / 100
+const AX = (sx: number) => r2(7.9 - sx)
+const AZ = (sz: number) => r2(0.9 - sz)
+const ROT: Record<Face, Rotation> = { '+x': 270, '-x': 90, '+z': 180, '-z': 0 }
 
-const rooms: Room[] = [
-  // Main lab = the corridor, plus the open area on the left and the bench area on the right (pieces,
-  // positioned from the corridor's corner at x 0, z 4).
-  room('main-lab', 'Main lab', 0, 4, 14, 3.8, '#eef1f4'),
-  room('main-lab-left', '', 3.5, -4, 9, 4, '#eef1f4', 'main-lab'),
-  room('main-lab-right', '', 7.8, 3.8, 3.7, 4.6, '#eef1f4', 'main-lab'),
-  room('room-3', 'Room 3 · LCMS / instruments', 3.1, 7.8, 4.7, 5.7, '#eef0f7'),
-  room('microscopy', 'Microscopy room', 11.5, 7.8, 3.1, 4.6, '#f1f0f6'),
-]
-
+const rooms: Room[] = []
 const units: Unit[] = []
 const sections: Section[] = []
+const corner = new Map<string, [number, number]>()
+
+/** A room (or, with partOf, an extra piece of one) from its extent in the scan. */
+function room(id: string, name: string, [x0, x1]: Span, [z0, z1]: Span, color: string, partOf = '') {
+  const x = AX(x1)
+  const z = AZ(z1)
+  const [px, pz] = partOf ? corner.get(partOf)! : [0, 0]
+  if (!partOf) corner.set(id, [x, z])
+  rooms.push({ id, name, x: r2(x - px), z: r2(z - pz), width: r2(x1 - x0), depth: r2(z1 - z0), color, partOf, version: 1 })
+}
 
 type SectionSpec = { shelves?: number; drawers?: number; shelfLabel?: string; drawerLabel?: string; shelfLabels?: string[] }
 
-/** Like unit(), but x, z are exact metres from the corner of the (already scaled) room, so units
- *  can sit flush against its walls. */
-function place(...args: Parameters<typeof unit>) {
-  unit(...args)
-  const u = units[units.length - 1]
-  u.x = args[4]
-  u.z = args[5]
-}
-
+/** A unit from its footprint in the scan, the way its front faces, and its height. */
 function unit(
   id: string,
   roomId: string,
   name: string,
   type: UnitType,
-  x: number,
-  z: number,
-  rotation: Rotation,
-  size: [number, number, number],
+  [x0, x1]: Span,
+  [z0, z1]: Span,
+  face: Face,
+  height: number,
   spec: SectionSpec = {},
 ) {
-  const [width, depth, height] = size
-  units.push({ id, roomId, name, type, x: sc(x), z: sc(z), rotation, width, depth, height, version: 1 })
+  const [rx, rz] = corner.get(roomId)!
+  const alongZ = face === '+x' || face === '-x'
+  units.push({
+    id,
+    roomId,
+    name,
+    type,
+    x: r2(AX((x0 + x1) / 2) - rx),
+    z: r2(AZ((z0 + z1) / 2) - rz),
+    rotation: ROT[face],
+    width: r2(alongZ ? z1 - z0 : x1 - x0),
+    depth: r2(alongZ ? x1 - x0 : z1 - z0),
+    height,
+    version: 1,
+  })
   let index = 1
   for (let i = 1; i <= (spec.shelves ?? 0); i++) {
     sections.push({ id: `${id}-s${i}`, unitId: id, kind: 'shelf', index: index++, label: spec.shelfLabels?.[i - 1] ?? `${spec.shelfLabel ?? 'Shelf'} ${i}`, version: 1 })
@@ -61,104 +70,119 @@ function unit(
   }
 }
 
-// Main-lab units are positioned from the corridor's corner (world x 0, z 4): world z = 4 + z.
-const hood: SectionSpec = { shelves: 1, shelfLabel: 'Work surface', drawers: 2, drawerLabel: 'Solvent drawer' }
+// ---- Rooms ----
+// Main lab: the corridor plus the open areas off it (pieces). The pieces tile the floor without overlapping.
+room('main-lab', 'Main lab', [-5.6, 7.9], [-0.95, 0.9], '#eef1f4')
+room('main-lab-left', '', [-5.6, 4.6], [0.9, 4.65], '#eef1f4', 'main-lab') // glovebox room + bench room with 2 hoods
+room('main-lab-right', '', [-4.25, 2.05], [-4.95, -0.95], '#eef1f4', 'main-lab') // bench area with the cold storage
+room('main-lab-r3-strip', '', [2.05, 5.95], [-1.2, -0.95], '#eef1f4', 'main-lab') // corridor in front of Room 3
+room('main-lab-entrance-r', '', [5.95, 7.9], [-1.4, -0.95], '#eef1f4', 'main-lab')
+room('main-lab-entrance-l', '', [4.6, 7.9], [0.9, 1.6], '#eef1f4', 'main-lab')
+room('room-3', 'Room 3 · LCMS / instruments', [2.05, 5.95], [-4.9, -1.2], '#eef0f7')
+room('microscopy', 'Microscopy room', [-7.65, -4.25], [-4.95, -0.95], '#f1f0f6')
 
-// ---- Glovebox alcove (photo, 2026-12-09): first opening on the left, world x 3.5-6.6, z 0-3.6 ----
-// Left wall (entrance side): glovebox on its table, mobile drawer unit in front of it.
-unit('glovebox', 'main-lab', 'Glovebox', 'glovebox', 3.9, -2.0, 90, [2.0, 0.8, 1.9], { shelves: 1, shelfLabel: 'Chamber' })
-unit('glovebox-drawers', 'main-lab', 'Drawer unit (by the glovebox)', 'drawer_unit', 3.8, -0.65, 90, [0.5, 0.55, 0.75], { drawers: 3 })
-// Back wall (the lab's left wall): low cupboard with the 2 desiccators on top, stacked ovens, drawers under the bench.
-unit('amino-acids', 'main-lab', 'Amino & hydroxy acids cupboard + desiccators', 'cabinet', 4.2, -3.7, 0, [1.2, 0.6, 1.5], {
+const hood: SectionSpec = { shelves: 1, shelfLabel: 'Work surface', drawers: 2, drawerLabel: 'Solvent cabinet' }
+const BENCH = 0.95
+
+// ---- Entrance (both sides of the corridor) ----
+unit('entrance-cabinet-r1', 'main-lab', 'Tall grey cabinet (entrance, right 1)', 'cabinet', [6.3, 7.6], [-1.35, -0.75], '+z', 2.3, { shelves: 5 })
+unit('entrance-cabinet-r2', 'main-lab', 'Tall grey cabinet (entrance, right 2)', 'cabinet', [5.0, 6.3], [-1.35, -0.75], '+z', 2.3, { shelves: 5 })
+unit('entrance-cabinet-l', 'main-lab', 'Tall grey cabinet (entrance, left)', 'cabinet', [5.1, 6.95], [1.05, 1.6], '-z', 2.2, { shelves: 5 })
+
+// ---- Glovebox room (first opening on the left) ----
+unit('gas-cylinders', 'main-lab', 'Gas cylinders (argon)', 'other', [4.3, 4.6], [0.95, 1.45], '-x', 1.6)
+unit('glovebox-drawers', 'main-lab', 'Drawer unit (by the glovebox)', 'drawer_unit', [3.9, 4.45], [1.0, 1.5], '-x', 0.85, { drawers: 3 })
+unit('glovebox', 'main-lab', 'Glovebox', 'glovebox', [3.8, 4.6], [1.9, 3.9], '-x', 1.9, { shelves: 1, shelfLabel: 'Chamber' })
+// Back wall: cupboard with the 2 desiccators on top, stacked ovens, bench with a drawer unit.
+unit('amino-acids', 'main-lab', 'Amino & hydroxy acids cupboard + desiccators', 'cabinet', [2.85, 3.75], [4.0, 4.6], '-z', 1.8, {
   shelves: 4,
   shelfLabels: ['Desiccator 1 (on top)', 'Desiccator 2 (on top)', 'Cupboard shelf 1', 'Cupboard shelf 2'],
 })
-unit('ovens', 'main-lab', 'Ovens (2, stacked)', 'cabinet', 5.2, -3.67, 0, [0.7, 0.65, 1.65], { shelves: 2, shelfLabels: ['Upper oven', 'Lower oven'] })
-unit('bench-printer', 'main-lab', 'Bench (3D printer, rotavap)', 'bench', 5.72, -3.6, 0, [1.75, 0.8, 0.9])
-unit('bench-printer-drawers', 'main-lab', 'Drawer unit (under the bench)', 'drawer_unit', 5.85, -3.7, 0, [0.5, 0.55, 0.75], { drawers: 4 })
-unit('corner-shelves', 'main-lab', 'Open shelves (corner, above bench)', 'wall_cabinet', 6.3, -3.82, 0, [0.6, 0.3, 0.9], { shelves: 3 })
-// Right wall: one fume hood facing the glovebox, drawers underneath.
-unit('fume-hood-1', 'main-lab', 'Fume hood 1 (glovebox alcove)', 'fume_hood', 6.15, -2.15, 270, [1.5, 0.9, 2.3], {
-  shelves: 1,
-  shelfLabel: 'Work surface',
-  drawers: 4,
-  drawerLabel: 'Solvent drawer',
-})
+unit('ovens', 'main-lab', 'Ovens (2, stacked)', 'cabinet', [1.85, 2.75], [3.95, 4.6], '-z', 1.75, { shelves: 2, shelfLabels: ['Upper oven', 'Lower oven'] })
+unit('bench-glovebox-back', 'main-lab', 'Bench (back wall)', 'bench', [1.0, 1.85], [3.95, 4.6], '-z', BENCH)
+unit('bench-printer-drawers', 'main-lab', 'Drawer unit (under the back bench)', 'drawer_unit', [1.3, 1.85], [4.05, 4.6], '-z', 0.85, { drawers: 4 })
+// Wall shared with the bench room: one fume hood facing the glovebox, then the 3D-printer bench under open shelves.
+unit('fume-hood-1', 'main-lab', 'Fume hood 1 (glovebox room)', 'fume_hood', [0.45, 1.4], [1.55, 3.0], '+x', 2.35, hood)
+unit('bench-printer', 'main-lab', 'Bench (3D printer, chiller)', 'bench', [0.45, 1.35], [3.0, 4.6], '+x', BENCH)
+unit('printer-3d', 'main-lab', '3D printer', 'instrument', [0.6, 1.25], [3.4, 3.95], '+x', 0.6)
+unit('corner-shelves', 'main-lab', 'Open shelves (above the 3D printer bench)', 'wall_cabinet', [0.45, 0.8], [3.0, 4.6], '+x', 0.75, { shelves: 2 })
+unit('wall-hoods', 'main-lab', 'Wall (between the glovebox room and the bench room)', 'wall', [0.25, 0.45], [1.4, 4.65], '+x', 0.45)
+unit('wall-glovebox-front', 'main-lab', 'Wall (behind the corridor bench)', 'wall', [0.25, 1.4], [1.4, 1.5], '-z', 0.45)
 
-// ---- Further along the left side (not yet checked against photos) ----
-unit('fume-hood-2', 'main-lab', 'Fume hood 2', 'fume_hood', 7.6, -1.35, 90, [1.5, 0.9, 2.3], hood)
-unit('fume-hood-3', 'main-lab', 'Fume hood 3', 'fume_hood', 9.9, -3.1, 270, [1.5, 0.9, 2.3], hood)
-unit('fume-hood-4', 'main-lab', 'Fume hood 4', 'fume_hood', 9.9, -1.4, 270, [1.5, 0.9, 2.3], hood)
+// ---- Corridor, left side: bench facing the corridor in front of that wall ----
+unit('bench-corridor', 'main-lab', 'Bench (corridor, centrifuges)', 'bench', [-0.7, 0.95], [0.85, 1.4], '-z', BENCH)
+unit('floor-centrifuge', 'main-lab', 'Centrifuge (large, on stand)', 'other', [0.95, 1.45], [0.85, 1.4], '-z', 1.35)
+unit('corridor-drawers-1', 'main-lab', 'Drawer unit (corridor bench 1)', 'drawer_unit', [0.05, 0.55], [0.9, 1.4], '-z', 0.85, { drawers: 4 })
+unit('corridor-drawers-2', 'main-lab', 'Drawer unit (corridor bench 2)', 'drawer_unit', [-0.45, 0.05], [0.9, 1.4], '-z', 0.85, { drawers: 4 })
+unit('benchtop-centrifuge', 'main-lab', 'Benchtop centrifuge', 'instrument', [0.2, 0.6], [0.9, 1.35], '-z', 0.3)
 
-// ---- Benches at the far end of the left area ----
-unit('bench-left-1', 'main-lab', 'Bench', 'bench', 12.1, -1.95, 270, [3.8, 0.75, 0.9])
-unit('bench-left-2', 'main-lab', 'Bench', 'bench', 10.9, -1.95, 90, [3.8, 0.6, 0.9])
+// ---- Bench room (left, past the wall): 2 fume hoods, island bench, sink bench on the far wall ----
+unit('fume-hood-2', 'main-lab', 'Fume hood 2', 'fume_hood', [-0.65, 0.25], [1.6, 2.95], '-x', 2.35, hood)
+unit('fume-hood-3', 'main-lab', 'Fume hood 3', 'fume_hood', [-0.65, 0.25], [3.0, 4.25], '-x', 2.35, hood)
+unit('bench-island', 'main-lab', 'Island bench (two-sided)', 'bench', [-3.75, -2.5], [0.85, 4.6], '-x', BENCH)
+unit('reagent-shelves', 'main-lab', 'Reagent shelves (on the island bench)', 'wall_cabinet', [-3.25, -2.95], [0.95, 4.5], '-x', 0.6, { shelves: 2 })
+unit('bench-sink-left', 'main-lab', 'Bench (sink, rotavap) on the far wall', 'bench', [-5.6, -4.9], [0.95, 4.45], '+x', BENCH)
+unit('sink-left-drawers-1', 'main-lab', 'Drawer unit (by the sink)', 'drawer_unit', [-5.55, -4.95], [0.98, 1.5], '+x', 0.85, { drawers: 4 })
+unit('sink-left-cupboard', 'main-lab', 'Cupboard (under the sink)', 'cabinet', [-5.55, -4.95], [1.55, 2.45], '+x', 0.85, { shelves: 1 })
+unit('sink-left-drawers-2', 'main-lab', 'Drawer unit (far wall 2)', 'drawer_unit', [-5.55, -4.95], [2.45, 2.95], '+x', 0.85, { drawers: 4 })
+unit('sink-left-drawers-3', 'main-lab', 'Drawer unit (far wall 3)', 'drawer_unit', [-5.55, -4.95], [2.95, 3.45], '+x', 0.85, { drawers: 4 })
+unit('sink-left-drawers-4', 'main-lab', 'Drawer unit (far wall 4)', 'drawer_unit', [-5.55, -4.95], [3.45, 3.95], '+x', 0.85, { drawers: 4 })
+unit('wall-shelf-left', 'main-lab', 'Wall shelf (above the far bench)', 'wall_cabinet', [-5.6, -5.3], [2.5, 4.4], '+x', 0.4, { shelves: 1 })
 
-// ---- Corridor, past the glovebox alcove and Room 3, looking towards the exit (photo, 2026-12-09) ----
-// Left edge of the corridor (z ≈ 0, facing +z): floor centrifuge on a stand, then a bench with drawer stacks.
-unit('floor-centrifuge', 'main-lab', 'Centrifuge (large, on stand)', 'other', 7.1, 0.4, 0, [0.75, 0.7, 1.15])
-unit('bench-centrifuge', 'main-lab', 'Bench (benchtop centrifuge)', 'bench', 8.3, 0.4, 0, [1.6, 0.7, 0.9])
-unit('benchtop-centrifuge', 'main-lab', 'Benchtop centrifuge', 'instrument', 8.75, 0.4, 0, [0.6, 0.6, 0.35])
-unit('corridor-drawers-1', 'main-lab', 'Drawer unit (corridor left 1)', 'drawer_unit', 7.95, 0.45, 0, [0.5, 0.55, 0.75], { drawers: 4 })
-unit('corridor-drawers-2', 'main-lab', 'Drawer unit (corridor left 2)', 'drawer_unit', 8.5, 0.45, 0, [0.5, 0.55, 0.75], { drawers: 4 })
-// Right edge of the corridor (z ≈ 3.8, facing -z): centrifuge on a stand under a wall cabinet + glove shelf,
-// then the sink counter and a tall narrow cabinet by the exit.
-unit('corridor-centrifuge', 'main-lab', 'Centrifuge (on stand)', 'other', 6.9, 3.45, 180, [0.7, 0.65, 1.1])
-unit('corridor-wall-cabinet', 'main-lab', 'Wall cabinet + glove shelf (corridor)', 'wall_cabinet', 6.7, 3.65, 180, [0.9, 0.35, 0.75], { shelves: 2 })
-unit('sink-counter', 'main-lab', 'Sink counter', 'bench', 9.3, 3.5, 180, [1.2, 0.6, 0.9])
-unit('exit-cabinet', 'main-lab', 'Tall cabinet (by the exit)', 'cabinet', 12.9, 3.55, 180, [0.5, 0.5, 2.1], { shelves: 5 })
-// Left area beyond the corridor wall: reagent shelves over the far bench, drawers under the near one.
-unit('reagent-shelves', 'main-lab', 'Reagent shelves (above bench)', 'wall_cabinet', 12.25, -1.95, 270, [3.6, 0.35, 0.9], { shelves: 3 })
-unit('bench-left-2-drawers-1', 'main-lab', 'Drawer unit (island bench 1)', 'drawer_unit', 10.85, -0.7, 270, [0.5, 0.55, 0.75], { drawers: 4 })
-unit('bench-left-2-drawers-2', 'main-lab', 'Drawer unit (island bench 2)', 'drawer_unit', 10.85, -1.3, 270, [0.5, 0.55, 0.75], { drawers: 4 })
+// ---- Corridor, right side ----
+unit('salts-buffers', 'main-lab', 'Salts & buffers cabinet', 'cabinet', [2.0, 2.95], [-1.2, -0.65], '+z', 2.3, { shelves: 5 })
+unit('corridor-centrifuge', 'main-lab', 'Centrifuge (on stand)', 'other', [1.2, 1.95], [-1.55, -0.95], '+z', 1.35)
+unit('corridor-wall-cabinet', 'main-lab', 'Glove shelf (above the centrifuge)', 'wall_cabinet', [1.2, 1.95], [-1.45, -1.1], '+z', 0.4, { shelves: 1 })
+unit('sink-counter', 'main-lab', 'Sink counter (corridor)', 'bench', [-1.55, 0.4], [-1.45, -0.95], '+z', BENCH)
+unit('sink-cupboard', 'main-lab', 'Cupboard (under the corridor sink)', 'cabinet', [-1.5, -0.5], [-1.4, -0.95], '+z', 0.85, { shelves: 1 })
+unit('wall-sink', 'main-lab', 'Wall (behind the corridor sink)', 'wall', [-1.6, 0.6], [-1.55, -1.45], '+z', 0.45)
+unit('exit-cabinet', 'main-lab', 'Tall grey cabinet (by the exit)', 'cabinet', [-4.25, -3.2], [-1.55, -0.95], '+z', 2.3, { shelves: 5 })
 
-// ---- Right side, after Room 3: salts cabinet, two benches, then cold storage outside the microscopy room ----
-unit('salts-buffers', 'main-lab', 'Salts & buffers cabinet', 'cabinet', 8.1, 4.8, 90, [1.0, 0.5, 2.0], { shelves: 5 })
-unit('bench-right-1', 'main-lab', 'Bench', 'bench', 8.95, 6.2, 270, [4.2, 0.7, 0.9])
-unit('bench-right-2', 'main-lab', 'Bench', 'bench', 9.7, 6.2, 90, [4.2, 0.7, 0.9])
-unit('glass-fridge', 'main-lab', 'Glass-door fridge (4 °C)', 'fridge', 11.05, 4.6, 270, [1.4, 0.8, 2.0], { shelves: 4, drawers: 4 })
-unit('angelantoni', 'main-lab', 'Angelantoni upright', 'freezer', 11.1, 5.9, 270, [0.8, 0.8, 2.0], { shelves: 5 })
-unit('cryocube', 'main-lab', 'Eppendorf CryoCube (−80 °C)', 'freezer', 11.05, 7.3, 270, [0.8, 0.9, 2.0], { shelves: 5 })
+// ---- Bench area on the right (between the corridor sink and Room 3), with the cold storage ----
+unit('glass-fridge', 'main-lab', 'Glass-door fridge (4 °C)', 'fridge', [-3.9, -3.05], [-2.95, -1.6], '+x', 2.0, { shelves: 5 })
+unit('cryocube', 'main-lab', 'Eppendorf CryoCube (−80 °C)', 'freezer', [-3.9, -3.0], [-4.6, -3.35], '+x', 2.0, { shelves: 5 })
+unit('bench-right-island', 'main-lab', 'Island bench', 'bench', [-1.6, -0.45], [-4.95, -2.0], '+x', BENCH)
+unit('island-shelves', 'main-lab', 'Shelves (on the island bench)', 'wall_cabinet', [-1.25, -0.85], [-4.9, -2.1], '+x', 0.6, { shelves: 2 })
+unit('bench-right-wall', 'main-lab', 'Bench (computer, instruments) along Room 3 wall', 'bench', [1.05, 1.8], [-4.9, -1.05], '-x', BENCH)
+unit('right-shelves-1', 'main-lab', 'Open shelves 1 (above the bench)', 'wall_cabinet', [1.45, 1.8], [-4.85, -2.95], '-x', 0.75, { shelves: 2 })
+unit('right-shelves-2', 'main-lab', 'Open shelves 2 (above the bench)', 'wall_cabinet', [1.45, 1.8], [-2.95, -1.05], '-x', 0.75, { shelves: 2 })
+unit('right-bench-drawers', 'main-lab', 'Drawer unit (under the computer bench)', 'drawer_unit', [1.2, 1.75], [-4.1, -3.75], '-x', 0.85, { drawers: 4 })
+unit('right-incubator', 'main-lab', 'Incubator (under the bench)', 'cabinet', [1.1, 1.75], [-3.3, -2.55], '-x', 0.85, { shelves: 2 })
 
-// ---- Room 3 (LCMS / instruments), from the photo (2026-12-09). Exact metres in the scaled room
-// (6.11 x 7.41 m). The door is in the corridor wall (z 0) at x 4.15-5.05; standing in it you face +z, so
-// the LEFT wall is x = 6.11 and the RIGHT wall is x = 0. U of benches around the room.
-const R3W = 6.11
-const R3D = 7.41
-// Door wall: the -20 freezer just left of the door, facing into the room.
-place('freezer-20', 'room-3', 'Freezer (−20 °C)', 'freezer', 5.6, 0.4, 0, [0.7, 0.75, 1.8], { drawers: 4 })
-// Left wall: autoclave, then the freeze-dryer bench with wall cabinets above.
-place('autoclave', 'room-3', 'Autoclave', 'other', R3W - 0.38, 1.4, 270, [0.75, 0.75, 1.0])
-place('bench-r3-left', 'room-3', 'Bench (freeze dryer)', 'bench', R3W - 0.38, 4.4, 270, [4.5, 0.75, 0.9])
-place('freeze-dryer', 'room-3', 'Freeze dryer', 'instrument', R3W - 0.4, 2.75, 270, [0.7, 0.6, 0.45])
-place('freeze-dryer-drawers', 'room-3', 'Drawer unit (under the freeze dryer)', 'drawer_unit', R3W - 0.33, 2.75, 270, [0.5, 0.55, 0.75], { drawers: 3 })
-place('r3-wall-cabinet-l1', 'room-3', 'Wall cabinet (left 1)', 'wall_cabinet', R3W - 0.18, 3.4, 270, [1.6, 0.35, 0.75], { shelves: 2 })
-place('r3-wall-cabinet-l2', 'room-3', 'Wall cabinet (left 2)', 'wall_cabinet', R3W - 0.18, 5.1, 270, [1.6, 0.35, 0.75], { shelves: 2 })
-// Back wall: one long bench. Plate reader, spectrophotometer, computers (drawers below), LC-MS.
-place('bench-r3-back', 'room-3', 'Bench (LC-MS, computers)', 'bench', R3W / 2, R3D - 0.38, 180, [R3W, 0.75, 0.9])
-place('plate-reader', 'room-3', 'Plate reader (BioTek)', 'instrument', 5.1, R3D - 0.4, 180, [0.45, 0.5, 0.35])
-place('spectrophotometer', 'room-3', 'Spectrophotometer', 'instrument', 4.45, R3D - 0.4, 180, [0.5, 0.45, 0.3])
-place('r3-computers', 'room-3', 'Computers (2 monitors)', 'instrument', 3.4, R3D - 0.3, 180, [1.1, 0.3, 0.5])
-place('r3-computer-drawers', 'room-3', 'Drawer unit (under the computers)', 'drawer_unit', 3.55, R3D - 0.35, 180, [0.5, 0.55, 0.75], { drawers: 4 })
-place('lcms-instrument', 'room-3', 'LC-MS (Agilent LC stack + MS)', 'instrument', 2.1, R3D - 0.43, 180, [1.5, 0.65, 0.95])
-place('r3-wall-cabinet-back', 'room-3', 'Wall cabinet (back)', 'wall_cabinet', 5.0, R3D - 0.18, 180, [2.1, 0.35, 0.75], { shelves: 2 })
-// Right wall: bench with the light box, LC-MS drawers under its front end, the LCMS high cabinets above.
-place('bench-r3-right', 'room-3', 'Bench (light box)', 'bench', 0.38, 4.4, 90, [4.5, 0.75, 0.9])
-place('lcms-drawers', 'room-3', 'LC-MS drawers', 'drawer_unit', 0.33, 2.7, 90, [0.5, 0.55, 0.75], { drawers: 4 })
-place('light-box', 'room-3', 'Photo light box (Puluz)', 'instrument', 0.4, 3.6, 90, [0.5, 0.5, 0.45])
-place('r3-black-box', 'room-3', 'Black instrument box', 'instrument', 0.4, 5.0, 90, [0.55, 0.5, 0.35])
-place('lcms-cabinet-1', 'room-3', 'LCMS high cabinet 1', 'wall_cabinet', 0.18, 3.6, 90, [1.6, 0.35, 0.75], { shelves: 3 })
-place('lcms-cabinet-2', 'room-3', 'LCMS high cabinet 2', 'wall_cabinet', 0.18, 5.3, 90, [1.6, 0.35, 0.75], { shelves: 3 })
-place('lcms-cabinet-3', 'room-3', 'LCMS high cabinet 3', 'wall_cabinet', 0.18, 6.75, 90, [1.1, 0.35, 0.75], { shelves: 3 })
-// Front right, by the door: a small side bench.
-place('r3-side-bench', 'room-3', 'Side bench (by the door)', 'bench', 0.38, 0.95, 90, [1.3, 0.7, 0.9])
+// ---- Room 3 (LCMS / instruments). Door in the corridor wall at sx 4.0-4.85 ----
+// Door wall (inside): ice maker and autoclave left of the door; the -20 freezer in the corner beside them.
+unit('freezer-20', 'room-3', 'Freezer (−20 °C)', 'freezer', [2.05, 2.8], [-2.25, -1.3], '+x', 2.05, { drawers: 4 })
+unit('ice-maker', 'room-3', 'Ice maker', 'other', [2.95, 3.3], [-1.85, -1.2], '-z', 0.75)
+unit('autoclave', 'room-3', 'Autoclave', 'other', [3.4, 4.0], [-1.85, -1.2], '-z', 0.9)
+// Left wall: freeze dryer on its drawer unit, bench, wall cabinets above.
+unit('bench-r3-left', 'room-3', 'Bench (freeze dryer)', 'bench', [2.05, 2.75], [-4.15, -2.9], '+x', BENCH)
+unit('freeze-dryer-drawers', 'room-3', 'Drawer unit (under the freeze dryer)', 'drawer_unit', [2.1, 2.7], [-3.4, -2.95], '+x', 0.95, { drawers: 4 })
+unit('freeze-dryer', 'room-3', 'Freeze dryer', 'instrument', [2.1, 2.7], [-3.4, -2.95], '+x', 0.85)
+unit('r3-wall-cabinet-l1', 'room-3', 'Wall cabinet (left wall)', 'wall_cabinet', [2.05, 2.4], [-4.25, -2.95], '+x', 0.65, { shelves: 2 })
+// Back wall: one long bench. Plate reader, spectrophotometer, computers (drawers below), LC-MS in the corner.
+unit('bench-r3-back', 'room-3', 'Bench (computers, LC-MS)', 'bench', [2.05, 5.6], [-4.9, -4.15], '+z', BENCH)
+unit('plate-reader', 'room-3', 'Plate reader (BioTek)', 'instrument', [2.45, 2.85], [-4.85, -4.35], '+z', 0.35)
+unit('spectrophotometer', 'room-3', 'Spectrophotometer', 'instrument', [2.9, 3.25], [-4.85, -4.45], '+z', 0.25)
+unit('r3-computers', 'room-3', 'Computers (2 monitors)', 'instrument', [3.3, 4.5], [-4.9, -4.6], '+z', 0.45)
+unit('r3-computer-drawers', 'room-3', 'Drawer unit (under the computers)', 'drawer_unit', [3.4, 3.85], [-4.85, -4.25], '+z', 0.85, { drawers: 4 })
+unit('lcms-instrument', 'room-3', 'LC-MS (LC stack + MS)', 'instrument', [4.85, 5.9], [-4.85, -3.85], '+z', 0.95)
+unit('r3-wall-cabinet-back', 'room-3', 'Wall cabinet (back wall)', 'wall_cabinet', [2.4, 3.45], [-4.9, -4.55], '+z', 0.65, { shelves: 2 })
+// Right wall: bench in the far corner, the LCMS high cabinets along the whole wall.
+unit('bench-r3-right', 'room-3', 'Bench (right wall)', 'bench', [5.25, 5.95], [-3.85, -2.95], '-x', BENCH)
+unit('lcms-cabinet-1', 'room-3', 'LCMS high cabinet 1', 'wall_cabinet', [5.6, 5.95], [-4.6, -3.5], '-x', 0.65, { shelves: 3 })
+unit('lcms-cabinet-2', 'room-3', 'LCMS high cabinet 2', 'wall_cabinet', [5.6, 5.95], [-3.5, -2.4], '-x', 0.65, { shelves: 3 })
+unit('lcms-cabinet-3', 'room-3', 'LCMS high cabinet 3', 'wall_cabinet', [5.6, 5.95], [-2.4, -1.35], '-x', 0.65, { shelves: 3 })
 
-// ---- Microscopy room (end of the corridor, right), corner at world x 11.5, z 7.8 ----
-unit('micro-cabinet-1', 'microscopy', 'Microscopy cabinet 1', 'cabinet', 2.8, 0.65, 270, [1.0, 0.5, 2.0], { shelves: 5 })
-unit('micro-cabinet-2', 'microscopy', 'Microscopy cabinet 2', 'cabinet', 2.8, 1.75, 270, [1.0, 0.5, 2.0], { shelves: 5 })
-unit('micro-cabinet-3', 'microscopy', 'Microscopy cabinet 3', 'cabinet', 2.8, 2.85, 270, [1.0, 0.5, 2.0], { shelves: 5 })
-unit('micro-cabinet-4', 'microscopy', 'Microscopy cabinet 4', 'cabinet', 2.8, 3.95, 270, [1.0, 0.5, 2.0], { shelves: 5 })
-unit('microscope-bench', 'microscopy', 'Microscope bench', 'bench', 1.2, 0.4, 0, [1.8, 0.8, 0.9])
+// ---- Microscopy room (through the yellow-framed door at the end of the corridor, right) ----
+unit('micro-bench-left', 'microscopy', 'Bench (incubators below)', 'bench', [-7.65, -7.0], [-3.6, -1.4], '+x', BENCH)
+unit('micro-incubator-1', 'microscopy', 'Incubator 1 (under the bench)', 'cabinet', [-7.6, -7.0], [-2.2, -1.4], '+x', 0.9, { shelves: 2 })
+unit('micro-incubator-2', 'microscopy', 'Incubator 2 (under the bench)', 'cabinet', [-7.6, -7.0], [-3.1, -2.35], '+x', 0.9, { shelves: 2 })
+unit('micro-drawers', 'microscopy', 'Drawer unit (under the bench)', 'drawer_unit', [-7.6, -7.0], [-3.55, -3.15], '+x', 0.85, { drawers: 4 })
+unit('micro-cabinet-1', 'microscopy', 'Wall cabinet 1', 'wall_cabinet', [-7.65, -7.3], [-4.1, -3.2], '+x', 0.65, { shelves: 3 })
+unit('micro-cabinet-2', 'microscopy', 'Wall cabinet 2', 'wall_cabinet', [-7.65, -7.3], [-3.2, -2.3], '+x', 0.65, { shelves: 3 })
+unit('biosafety-cabinet', 'microscopy', 'Biosafety cabinet', 'other', [-6.75, -5.55], [-4.95, -4.15], '+z', 2.0)
+unit('micro-bench-window', 'microscopy', 'Bench (under the window)', 'bench', [-5.55, -4.3], [-4.95, -4.15], '+z', BENCH)
+unit('micro-bench-door', 'microscopy', 'Bench (door wall)', 'bench', [-7.0, -6.0], [-1.45, -0.95], '-z', BENCH)
 
 // ---- Example items (isExample: true) so search works from day one. Delete them once real data is in. ----
 const items: Item[] = []

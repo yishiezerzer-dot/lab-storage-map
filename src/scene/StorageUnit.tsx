@@ -6,6 +6,7 @@ import type { CameraControls } from '@react-three/drei'
 import { useStore } from '@/data/store'
 import type { Room, Section, Unit } from '@/data/types'
 import { isStorage, slotLayout, snap, TYPE_COLOR, unitElevation, WALL } from './geometry'
+import { DrawerHandle, UnitFront } from './UnitFront'
 
 const ACCENT = '#2563eb'
 const EDGE = '#8a94a0'
@@ -113,6 +114,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
             <meshStandardMaterial color={color} transparent opacity={open ? 0 : 1} depthWrite={!open} />
             <Edges color={edgeColor} lineWidth={selected ? 2 : 1} />
           </mesh>
+          {!open && storage && <UnitFront type={u.type} w={w} h={h} d={d} slots={slots} />}
           {open && <OpenCarcass w={w} h={h} d={d} color={color} onClick={(e) => onClick(e)} />}
         </>
       )}
@@ -123,15 +125,14 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
           const [sw, sh, sd] = size
           if (section.kind === 'drawer') {
             return (
-              <mesh
-                key={section.id}
-                position={[0, center[1], d / 2 + 0.012]}
-                onClick={(e) => onClick(e, section.id)}
-              >
-                <boxGeometry args={[sw - 0.02, sh - 0.025, 0.02]} />
-                <meshStandardMaterial color={active ? ACCENT : '#f8f9fa'} />
-                <Edges color={active ? ACCENT : '#a3acb6'} />
-              </mesh>
+              <group key={section.id} position={[0, center[1], d / 2 + 0.012]}>
+                <mesh onClick={(e) => onClick(e, section.id)}>
+                  <boxGeometry args={[sw - 0.02, sh - 0.025, 0.02]} />
+                  <meshStandardMaterial color={active ? ACCENT : '#f8f9fa'} />
+                  <Edges color={active ? ACCENT : '#a3acb6'} />
+                </mesh>
+                <DrawerHandle w={sw} h={sh} />
+              </group>
             )
           }
           if (!open) return null

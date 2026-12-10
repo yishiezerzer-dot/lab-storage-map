@@ -8,7 +8,9 @@ import type { Room, Section, Unit } from '@/data/types'
 import { isStorage, slotLayout, snap, TYPE_COLOR, unitElevation, WALL } from './geometry'
 import { DrawerHandle, UnitFront } from './UnitFront'
 
-const ACCENT = '#2563eb'
+// Lab colours: teal for the selected unit, crimson for the shelf a search or click points at.
+const ACCENT = '#1f7b87'
+const SHELF_ACCENT = '#da1e48'
 const EDGE = '#8a94a0'
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const noRaycast = () => null // swapped back for THREE.Mesh.prototype.raycast (undefined would not restore it)
@@ -73,7 +75,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
     select(unit.id, sectionId, !editMode)
   }
 
-  const edgeColor = selected ? ACCENT : hovered ? '#3b82f6' : EDGE
+  const edgeColor = selected ? ACCENT : hovered ? '#3fa3b0' : EDGE
   const color = TYPE_COLOR[unit.type]
   const slots = slotLayout(u, sections)
 
@@ -128,8 +130,8 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
               <group key={section.id} position={[0, center[1], d / 2 + 0.012]}>
                 <mesh onClick={(e) => onClick(e, section.id)}>
                   <boxGeometry args={[sw - 0.02, sh - 0.025, 0.02]} />
-                  <meshStandardMaterial color={active ? ACCENT : '#f8f9fa'} />
-                  <Edges color={active ? ACCENT : '#a3acb6'} />
+                  <meshStandardMaterial color={active ? SHELF_ACCENT : '#f8f9fa'} />
+                  <Edges color={active ? SHELF_ACCENT : '#a3acb6'} />
                 </mesh>
                 <DrawerHandle w={sw} h={sh} />
               </group>
@@ -146,7 +148,7 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
               {/* Clickable volume of the shelf, tinted when selected */}
               <mesh onClick={(e) => onClick(e, section.id)}>
                 <boxGeometry args={[sw - 0.01, sh - 0.03, sd]} />
-                <meshStandardMaterial color={ACCENT} transparent opacity={active ? 0.28 : 0.04} depthWrite={false} />
+                <meshStandardMaterial color={active ? SHELF_ACCENT : ACCENT} transparent opacity={active ? 0.28 : 0.04} depthWrite={false} />
               </mesh>
             </group>
           )

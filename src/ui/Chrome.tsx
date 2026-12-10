@@ -71,7 +71,7 @@ export function Toolbar() {
       {roomsOpen && <RoomsDialog onClose={() => setRoomsOpen(false)} />}
       <ShortcutsDialog />
       {editMode && roomTool && (
-        <div className="fixed inset-x-3 bottom-3 z-20 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl bg-white/95 p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
+        <div className="absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl bg-white/95 p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
           <p className="min-w-[200px] flex-1">
             <b>Room shapes:</b> drag a blue ball to move a room, a blue bar to resize it.
           </p>
@@ -270,7 +270,7 @@ export function EmptyState() {
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center p-6">
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
       <div className="pointer-events-auto max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl ring-1 ring-slate-200">{children}</div>
     </div>
   )

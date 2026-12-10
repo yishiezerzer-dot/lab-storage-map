@@ -28,7 +28,7 @@ export function UnitPanel() {
   return (
     <aside
       aria-label={unit.name}
-      className="fixed inset-x-0 bottom-0 z-20 flex max-h-[55vh] flex-col rounded-t-2xl bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.12)] ring-1 ring-slate-200 md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[380px] md:rounded-2xl md:shadow-xl"
+      className="absolute inset-x-0 bottom-0 z-20 flex max-h-[55vh] flex-col rounded-t-2xl bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.12)] ring-1 ring-slate-200 md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[380px] md:rounded-2xl md:shadow-xl"
     >
       <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200 md:hidden" />
       <header className="flex items-start gap-3 border-b border-slate-100 px-5 pt-3 pb-3 md:pt-4">

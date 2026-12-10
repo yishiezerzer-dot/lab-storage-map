@@ -89,7 +89,7 @@ function CameraRig() {
       const portrait = size.width < size.height
       const across = portrait ? b.maxZ - b.minZ : b.maxX - b.minX // runs left-right on screen
       const along = portrait ? b.maxX - b.minX : b.maxZ - b.minZ // runs up-down on screen
-      const span = Math.max(along, across / (size.width / size.height)) * 1.25
+      const span = Math.max(along, across / (size.width / size.height)) * 1.4
       const dist = span / 2 / Math.tan(((FOV / 2) * Math.PI) / 180)
       void controls.setFocalOffset(0, 0, 0, animate)
       if (portrait) void controls.setLookAt(cx - dist * 0.62, dist * 0.75, cz, cx, 0, cz, animate)

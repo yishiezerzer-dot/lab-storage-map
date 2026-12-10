@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { backend, type Feed } from './backend'
 import { changedIds, idsOf, opsToReach, pick, type HistoryEntry } from './history'
 import { applyOp, OpError, type Op } from './ops'
-import { emptySnapshot, type ActivityEntry, type Actor, type Snapshot } from './types'
+import { opProblem, type Role, type Session } from './permissions'
+import { emptySnapshot, type ActivityEntry, type Snapshot } from './types'
 
 export type Status = 'loading' | 'online' | 'offline' | 'error'
 export type Toast = { text: string; tone: 'info' | 'error' } | null
@@ -13,7 +14,11 @@ interface State {
   /** Change feed, newest first (public lines plus the signed-in person's private ones). */
   activity: ActivityEntry[]
   /** Who is signed in (null = signed out: read-only). */
-  user: Actor | null
+  user: Session | null
+  /** The signed-in person's role; null = not on the members list. */
+  role: Role | null
+  /** False while the role of the signed-in person is still being looked up. */
+  roleKnown: boolean
   status: Status
   saving: number
   toast: Toast
@@ -41,24 +46,16 @@ interface State {
   setRoomTool: (on: boolean) => void
   flyTo: (kind: FocusRequest['kind'], id?: string) => void
   showToast: (text: string, tone?: 'info' | 'error') => void
-  /** Test sign-in of the stand-in backend (Google sign-in replaces it when Firebase is connected). */
-  submitAuth: (name: string, email: string) => void
+  /** Opens the sign-in dialog. */
+  openSignIn: () => void
+  /** Firebase: Google popup. Stand-in: test sign-in with a name and email. */
+  signIn: (test?: { name: string; email: string }) => Promise<void>
   cancelAuth: () => void
-  signOut: () => void
+  signOut: () => Promise<void>
 }
 
-let authResolver: ((user: Actor | null) => void) | null = null
+let authResolver: ((user: Session | null) => void) | null = null
 let pendingFeed: Feed | null = null
-const USER_KEY = 'lsm-user'
-
-function readUser(): Actor | null {
-  try {
-    const raw = localStorage.getItem(USER_KEY)
-    return raw ? (JSON.parse(raw) as Actor) : null
-  } catch {
-    return null
-  }
-}
 const undoStack: HistoryEntry[] = []
 const redoStack: HistoryEntry[] = []
 const HISTORY_LIMIT = 100
@@ -68,7 +65,9 @@ let nonce = 0
 export const useStore = create<State>()((set, get) => ({
   db: emptySnapshot(),
   activity: [],
-  user: readUser(),
+  user: null,
+  role: null,
+  roleKnown: true,
   status: 'loading',
   saving: 0,
   toast: null,
@@ -91,6 +90,11 @@ export const useStore = create<State>()((set, get) => ({
     }
     const user = await ensureUser()
     if (!user) return false
+    const problem = opProblem(await roleOf(user), op)
+    if (problem) {
+      showToast(problem, 'error')
+      return false
+    }
 
     const before = get().db
     let optimistic: Snapshot
@@ -164,12 +168,18 @@ export const useStore = create<State>()((set, get) => ({
     toastTimer = setTimeout(() => set({ toast: null }), 4500)
   },
 
-  submitAuth(name, email) {
-    const user = { uid: 'standin:' + email.trim().toLowerCase(), name: name.trim() }
-    localStorage.setItem(USER_KEY, JSON.stringify(user))
-    set({ user, authOpen: false })
-    authResolver?.(user)
-    authResolver = null
+  openSignIn() {
+    if (!get().user) set({ authOpen: true })
+  },
+
+  async signIn(test) {
+    try {
+      await backend.signIn(test)
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? ''
+      // Closing Google's window is not an error worth showing.
+      if (!/popup-closed|cancelled-popup/.test(code)) get().showToast('Sign-in did not work: ' + ((e as Error).message || code), 'error')
+    }
   },
 
   cancelAuth() {
@@ -178,11 +188,11 @@ export const useStore = create<State>()((set, get) => ({
     authResolver = null
   },
 
-  signOut() {
-    localStorage.removeItem(USER_KEY)
+  async signOut() {
+    await backend.signOut()
     undoStack.length = 0
     redoStack.length = 0
-    set({ user: null, undoCount: 0, redoCount: 0 })
+    set({ undoCount: 0, redoCount: 0, editMode: false })
   },
 }))
 
@@ -221,12 +231,30 @@ async function travel(from: HistoryEntry[], to: HistoryEntry[], side: 'before' |
   if (editMode && unitId) select(unitId, null, false)
 }
 
-function ensureUser(): Promise<Actor | null> {
+function ensureUser(): Promise<Session | null> {
   const { user } = useStore.getState()
   if (user) return Promise.resolve(user)
   authResolver?.(null)
   useStore.setState({ authOpen: true })
   return new Promise((resolve) => (authResolver = resolve))
+}
+
+/** The person's role, waiting (up to 8 s) for it to be looked up after signing in. */
+function roleOf(user: Session): Promise<Role | null> {
+  const ready = () => {
+    const s = useStore.getState()
+    return s.user?.uid === user.uid && s.roleKnown
+  }
+  if (ready()) return Promise.resolve(useStore.getState().role)
+  return new Promise((resolve) => {
+    const done = () => {
+      off()
+      clearTimeout(timer)
+      resolve(useStore.getState().role)
+    }
+    const off = useStore.subscribe(() => ready() && done())
+    const timer = setTimeout(done, 8000)
+  })
 }
 
 function dropStaleSelection() {
@@ -277,9 +305,33 @@ export function startSync() {
     useStore.setState({ status: 'loading' })
     stop = backend.subscribe(useStore.getState().user?.uid ?? null, onFeed, onError)
   }
+  let stopRole = () => {}
+  const watchRole = (user: Session | null) => {
+    stopRole()
+    stopRole = () => {}
+    if (!user) return
+    stopRole = backend.watchRole(
+      user.email,
+      (role) => useStore.setState({ role, roleKnown: true }),
+      () => useStore.setState({ role: null, roleKnown: true }),
+    )
+  }
+  const offSession = backend.watchSession((user) => {
+    const prev = useStore.getState().user
+    if (prev?.uid === user?.uid && prev?.name === user?.name) return
+    useStore.setState({ user, role: null, roleKnown: !user, ...(user ? { authOpen: false } : {}) })
+    if (user && authResolver) {
+      authResolver(user)
+      authResolver = null
+    }
+  })
   start()
+  watchRole(useStore.getState().user)
   const offUser = useStore.subscribe((s, prev) => {
-    if (s.user?.uid !== prev.user?.uid) start()
+    if (s.user?.uid !== prev.user?.uid) {
+      start()
+      watchRole(s.user)
+    }
   })
   // Re-judge "loading" vs "offline" once the grace period is over.
   const timer = setInterval(() => {
@@ -287,6 +339,8 @@ export function startSync() {
   }, 1000)
   return () => {
     stop()
+    stopRole()
+    offSession()
     offUser()
     clearInterval(timer)
   }

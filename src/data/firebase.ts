@@ -1,7 +1,9 @@
-// Firestore backend. Imported lazily by backend.ts only when FIREBASE_CONFIG is set.
+// Firebase backend (Firestore + Google sign-in). Imported lazily by backend.ts only when FIREBASE_CONFIG is set.
 import { initializeApp } from 'firebase/app'
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut as authSignOut } from 'firebase/auth'
 import {
   collection,
+  deleteDoc,
   doc,
   initializeFirestore,
   limit,
@@ -11,13 +13,15 @@ import {
   persistentMultipleTabManager,
   query,
   runTransaction,
+  setDoc,
   type DocumentData,
 } from 'firebase/firestore'
 import { FIREBASE_CONFIG } from '@/config'
 import { commitWith, sortActivity, type Feed } from './backend'
 import { fromDocs, type DocData, type Docs } from './bundles'
-import type { Op } from './ops'
-import type { ActivityEntry, Actor, Snapshot } from './types'
+import { OpError, type Op } from './ops'
+import { memberChangeProblem, normalizeEmail, type Member, type Role, type Session } from './permissions'
+import type { ActivityEntry, Snapshot } from './types'
 
 export const app = initializeApp(FIREBASE_CONFIG!)
 // Local copy in IndexedDB: a reload reads only what changed, and the lab stays readable offline.
@@ -95,7 +99,7 @@ export function subscribe(uid: string | null, onFeed: (feed: Feed) => void, onEr
   return () => stops.forEach((stop) => stop())
 }
 
-export function commit(op: Op, actor: Actor, local: Snapshot): Promise<Snapshot> {
+export function commit(op: Op, actor: Session, local: Snapshot): Promise<Snapshot> {
   return commitWith(
     (fn) =>
       runTransaction(db, (t) =>
@@ -113,4 +117,61 @@ export function commit(op: Op, actor: Actor, local: Snapshot): Promise<Snapshot>
     actor,
     local,
   )
+}
+
+// ---- Sign-in and members ----
+
+export const auth = getAuth(app)
+
+export function watchSession(onSession: (session: Session | null) => void) {
+  return onAuthStateChanged(auth, (u) =>
+    onSession(
+      u
+        ? { uid: u.uid, name: u.displayName || u.email || 'Someone', email: normalizeEmail(u.email ?? ''), photoURL: u.photoURL ?? '' }
+        : null,
+    ),
+  )
+}
+
+export async function signIn() {
+  const provider = new GoogleAuthProvider()
+  provider.setCustomParameters({ prompt: 'select_account' })
+  await signInWithPopup(auth, provider)
+}
+
+export const signOut = () => authSignOut(auth)
+
+export function watchRole(email: string, onRole: (role: Role | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    doc(db, 'members', normalizeEmail(email)),
+    (snap) => onRole(snap.exists() ? ((snap.data() as Member).role === 'admin' ? 'admin' : 'member') : null),
+    onError,
+  )
+}
+
+let latestMembers: Member[] = []
+
+export function watchMembers(onMembers: (members: Member[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    collection(db, 'members'),
+    (snap) => {
+      latestMembers = snap.docs.map((d) => ({ ...(d.data() as Member), email: d.id }))
+      onMembers(latestMembers)
+    },
+    onError,
+  )
+}
+
+// The security rules make sure only admins can write here; the app also keeps at least one admin.
+export async function saveMember(member: Member, _by: Session) {
+  const m = { ...member, email: normalizeEmail(member.email) }
+  const problem = memberChangeProblem(latestMembers, { type: 'set', member: m })
+  if (problem) throw new OpError('invalid', problem)
+  await setDoc(doc(db, 'members', m.email), m)
+}
+
+export async function removeMember(email: string, _by: Session) {
+  const problem = memberChangeProblem(latestMembers, { type: 'remove', email })
+  if (problem) throw new OpError('invalid', problem)
+  await deleteDoc(doc(db, 'members', email))
 }

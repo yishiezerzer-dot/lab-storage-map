@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Security rules for the lab app's Firestore database. Paste them in the Firebase console
+// (Firestore Database → Rules → Publish). Google enforces them, whatever the app sends.
+//
+//   anyone with the link   reads the layout, lab items, reorder list and change feed
+//   signed-in member       changes those; reads and writes only their own private items
+//   admin                  also reads and manages the members list and the settings
+//
+// The members list is members/{email} with role 'admin' or 'member'. The first admin is added by
+// hand in the console (see docs/FIREBASE_SETUP.md); after that admins manage it in the app.
+// The app mirrors these rules in src/data/permissions.ts and in its stand-in backend.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function verified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+    function memberPath() {
+      return /databases/$(database)/documents/members/$(myEmail());
+    }
+    function isMember() {
+      return verified() && exists(memberPath());
+    }
+    function isAdmin() {
+      return isMember() && get(memberPath()).data.role == 'admin';
+    }
+    function onlyKeys(keys) {
+      return request.resource.data.keys().hasOnly(keys);
+    }
+
+    // A room with its pieces, units and shelves/drawers.
+    match /rooms/{roomId} {
+      allow read: if true;
+      allow create, update: if isMember() && onlyKeys(['rooms', 'units', 'sections']);
+      allow delete: if isMember();
+    }
+
+    // The lab items stored in one unit (shelves/_unplaced: lab items with no location yet).
+    match /shelves/{unitId} {
+      allow read: if true;
+      allow create, update: if isMember() && onlyKeys(['items']);
+      allow delete: if isMember();
+    }
+
+    // One person's private items and the change feed of those items: theirs alone.
+    match /private/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if isMember() && request.auth.uid == uid && onlyKeys(['items', 'activity']);
+      allow delete: if isMember() && request.auth.uid == uid;
+    }
+
+    // "We need more X".
+    match /reorder/{requestId} {
+      allow read: if true;
+      allow write: if isMember();
+    }
+
+    // The public change feed: members add lines in their own name; nobody edits or removes them.
+    match /activity/{entryId} {
+      allow read: if true;
+      allow create: if isMember()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.private == false;
+      allow update, delete: if false;
+    }
+
+    // Small item photos.
+    match /photos/{photoId} {
+      allow read: if true;
+      allow write: if isMember();
+    }
+
+    // The members list: admins see and change it; everyone may look up their own entry (their role).
+    match /members/{email} {
+      allow read: if isAdmin() || (verified() && email == myEmail());
+      allow write: if isAdmin();
+    }
+
+    // Lab-wide settings and categories.
+    match /config/{name} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

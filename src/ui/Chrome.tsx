@@ -1,13 +1,11 @@
-// The fixed UI around the 3D map: toolbar, sign-in prompt, empty state, toast.
+// The fixed UI around the 3D map: toolbar, empty state, toast.
 import { Box, BrickWall, CloudOff, Home, Keyboard, Loader2, LockOpen, Lock, Plus, Redo2, SquareDashed, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { newId } from '@/data/ops'
 import { isStandIn, useStore } from '@/data/store'
 import { starterSnapshot } from '@/data/starter'
-import { Field } from './fields'
 import { RoomsDialog } from './RoomsDialog'
 
 export function Toolbar() {
@@ -182,51 +180,6 @@ function StatusBadge() {
       </span>
     )
   return null
-}
-
-export function AuthDialog() {
-  const open = useStore((s) => s.authOpen)
-  return open ? <AuthForm /> : null
-}
-
-/** Test sign-in while the app runs on the stand-in; Google sign-in replaces it when Firebase is connected. */
-function AuthForm() {
-  const { submitAuth, cancelAuth } = useStore.getState()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const valid = name.trim() !== '' && /^\S+@\S+\.\S+$/.test(email.trim())
-  return (
-    <Dialog open onOpenChange={(o) => !o && cancelAuth()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Sign in to make changes</DialogTitle>
-          <DialogDescription>
-            Test sign-in: the app is not connected to the lab database yet, so any name and email work. Your name is
-            shown with each change you make.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (valid) submitAuth(name, email)
-          }}
-        >
-          <Field label="Your name">
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-          </Field>
-          <Field label="Email">
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-          </Field>
-          <DialogFooter>
-            <Button type="submit" disabled={!valid}>
-              Sign in
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
 }
 
 export function EmptyState() {

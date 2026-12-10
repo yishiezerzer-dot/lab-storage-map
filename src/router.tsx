@@ -3,6 +3,7 @@ import { AppShell } from '@/app/AppShell'
 import { MapPage } from '@/map/MapPage'
 import { HomePage } from '@/pages/HomePage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { SettingsPage } from '@/pages/SettingsPage'
 
 // Hash routing: GitHub Pages serves one index.html and has no rewrites for deep links.
 export const router = createHashRouter([
@@ -18,7 +19,7 @@ export const router = createHashRouter([
       { path: '/activity', element: <PlaceholderPage eyebrow="Find & organize" title="Activity" step="step 8" /> },
       { path: '/projects', element: <PlaceholderPage eyebrow="Find & organize" title="Projects & tags" step="step 8" /> },
       { path: '/help/*', element: <PlaceholderPage eyebrow="Help" title="Help & guides" step="step 8" /> },
-      { path: '/settings', element: <PlaceholderPage eyebrow="Settings" title="Settings" step="step 8" /> },
+      { path: '/settings', element: <SettingsPage /> },
     ],
   },
 ])

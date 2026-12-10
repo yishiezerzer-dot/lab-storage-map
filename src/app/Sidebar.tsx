@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
+import { AccountRow } from './AccountRow'
 import { Logo } from './Logo'
 import { NAV_BOTTOM, NAV_GROUPS, type NavItem } from './nav'
 import { useTheme } from './theme'
@@ -116,6 +117,9 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
           {theme === 'light' ? <Moon className="size-4" strokeWidth={1.75} /> : <Sun className="size-4" strokeWidth={1.75} />}
           {theme === 'light' ? 'Dark mode' : 'Light mode'}
         </button>
+        <div className="mt-1 border-t border-sidebar-border pt-2">
+          <AccountRow onNavigate={onNavigate} />
+        </div>
       </div>
     </aside>
   )

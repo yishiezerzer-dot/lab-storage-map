@@ -5,8 +5,9 @@ import { OpError, type Op } from './ops'
 import { starterSnapshot } from './starter'
 import { emptySnapshot, type Snapshot } from './types'
 
-const DANA = { uid: 'u-dana', name: 'Dana' }
-const ARI = { uid: 'u-ari', name: 'Ari' }
+// People as the stand-in's test sign-in creates them.
+const DANA = { uid: 'standin:dana@lab.test', name: 'Dana', email: 'dana@lab.test', photoURL: '' }
+const ARI = { uid: 'standin:ari@lab.test', name: 'Ari', email: 'ari@lab.test', photoURL: '' }
 const NOW = '2026-12-10T09:00:00.000Z'
 const byId = <T extends { id: string }>(list: T[]) => [...list].sort((a, b) => a.id.localeCompare(b.id))
 const sorted = (db: Snapshot) => Object.fromEntries(Object.entries(db).map(([k, v]) => [k, byId(v as { id: string }[])]))
@@ -41,6 +42,8 @@ describe('bundling', () => {
 /** A stand-in with the starter loaded, and a way to see it as a given person. */
 async function lab() {
   const backend = standInBackend(null, 0)
+  await backend.signIn({ name: 'Dana', email: DANA.email }) // first to sign in: admin
+  await backend.saveMember({ email: ARI.email, name: 'Ari', role: 'member', addedBy: 'Dana', addedAt: NOW }, DANA)
   await backend.commit({ type: 'loadStarter', data: starterSnapshot() }, DANA, emptySnapshot())
   const view = (uid: string | null) =>
     new Promise<Feed>((resolve) => {
@@ -93,8 +96,8 @@ describe('saving through the stand-in (same path as Firestore)', () => {
     const { view, save } = await lab()
     await save({ type: 'upsert', entity: 'items', record: { id: 'p1', kind: 'product', name: 'Compound 7', private: true, sectionId: 'amino-acids-s1' } })
     await save({ type: 'use', id: 'p1', amount: 1 })
-    const dana = await view('u-dana')
-    const ari = await view('u-ari')
+    const dana = await view(DANA.uid)
+    const ari = await view(ARI.uid)
     const anon = await view(null)
     expect(dana.db.items.some((i) => i.id === 'p1')).toBe(true)
     expect(ari.db.items.some((i) => i.id === 'p1')).toBe(false)

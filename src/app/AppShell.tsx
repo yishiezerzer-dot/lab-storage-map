@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import triangles from '@/assets/triangles.svg'
 import { cn } from '@/lib/utils'
 import { Logo } from './Logo'
+import { SignInDialog } from './SignInDialog'
 import { Sidebar } from './Sidebar'
 import { useUi } from './ui-store'
 
@@ -59,6 +60,7 @@ export function AppShell() {
           )}
         </main>
       </div>
+      <SignInDialog />
     </div>
   )
 }

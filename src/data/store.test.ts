@@ -22,19 +22,23 @@ vi.mock('./backend', () => ({
       return () => {}
     },
     commit: (...a: unknown[]) => commit(...a),
+    watchSession: () => () => {},
+    watchRole: () => () => {},
+    signIn: async () => {},
+    signOut: async () => {},
   },
 }))
 
 const { useStore, startSync } = await import('./store')
 const { starterSnapshot } = await import('./starter')
-const DANA = { uid: 'u-dana', name: 'Dana' }
+const DANA = { uid: 'u-dana', name: 'Dana', email: 'dana@lab.test', photoURL: '' }
 const feed = (over: Partial<Feed> = {}): Feed => ({ db: starterSnapshot(), activity: [], fromCache: false, ...over })
 
 beforeEach(() => {
   commit.mockReset()
   mem.clear()
   subscribedAs = []
-  useStore.setState({ db: starterSnapshot(), status: 'online', saving: 0, toast: null, user: DANA, authOpen: false })
+  useStore.setState({ db: starterSnapshot(), status: 'online', saving: 0, toast: null, user: DANA, role: 'member', roleKnown: true, authOpen: false })
 })
 
 describe('store sync', () => {
@@ -102,5 +106,17 @@ describe('store sync', () => {
     useStore.getState().cancelAuth()
     expect(await pending).toBe(false)
     expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('explains, instead of trying, when the signed-in person is not a member', async () => {
+    useStore.setState({ role: null })
+    expect(await useStore.getState().mutate({ type: 'adjust', id: 'ex-1', delta: 1 })).toBe(false)
+    expect(commit).not.toHaveBeenCalled()
+    expect(useStore.getState().toast?.text).toMatch(/members list/)
+  })
+
+  it('leaves loading the starter layout to admins', async () => {
+    expect(await useStore.getState().mutate({ type: 'loadStarter', data: starterSnapshot() })).toBe(false)
+    expect(useStore.getState().toast?.text).toMatch(/admin/)
   })
 })

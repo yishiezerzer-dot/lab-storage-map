@@ -4,6 +4,8 @@ import { format } from 'date-fns'
 import { ExternalLink, Lock, LockOpen, MapPin, Minus, MoreHorizontal, Pencil, ShoppingCart, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/app/PageHeader'
+import { View3DButton } from '@/components/chem/Molecule3DDialog'
+import { StructureSvg, useAnalysis } from '@/components/chem/StructureImage'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -134,6 +136,8 @@ function ItemDetail({ item }: { item: Item }) {
             <Warnings item={item} today={today} />
           </Card>
 
+          {item.smiles && <StructureCard item={item} />}
+
           <Card title="Details">
             <Facts item={item} />
           </Card>
@@ -212,6 +216,41 @@ function Card({ title, children }: { title?: string; children: ReactNode }) {
   )
 }
 
+function StructureCard({ item }: { item: Item }) {
+  const { analysis, loading } = useAnalysis(item.smiles)
+  return (
+    <Card>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        {loading ? (
+          <div className="h-44 w-full animate-pulse rounded-lg bg-muted/60 sm:w-64" />
+        ) : (
+          <StructureSvg svg={analysis?.svg} label={`Structure of ${item.name}`} empty="unreadable structure" className="h-44 w-full shrink-0 sm:w-64" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm">
+          {analysis && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt className="text-muted-foreground">Formula</dt>
+              <dd>{analysis.formula}</dd>
+              <dt className="text-muted-foreground">MW</dt>
+              <dd className="tabular">{analysis.mw.toFixed(2)} g/mol</dd>
+              {analysis.categories.length > 0 && (
+                <>
+                  <dt className="text-muted-foreground">Fits</dt>
+                  <dd>{analysis.categories.join(', ')}</dd>
+                </>
+              )}
+            </dl>
+          )}
+          <p className="font-mono text-[0.7rem] break-all text-muted-foreground">{item.smiles}</p>
+          <div className="mt-auto">
+            <View3DButton structure={item.molfile || item.smiles} name={item.name} />
+          </div>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 function Warnings({ item, today }: { item: Item; today: string }) {
   const lines: string[] = []
   if (isExpired(item, today)) lines.push(`Expired on ${fmtDate(item.expiresAt)}.`)
@@ -241,7 +280,6 @@ function Facts({ item }: { item: Item }) {
     ['Expires', fmtDate(item.expiresAt)],
     ['Project', item.project],
     ['Tags', item.tags.join(', ')],
-    ['SMILES', item.smiles && <span className="font-mono text-xs break-all">{item.smiles}</span>],
     [
       'PubChem',
       item.pubchemCid && (

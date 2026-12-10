@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Link2, Lock, Plus, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/app/PageHeader'
+import { StructureField } from '@/components/chem/StructureField'
+import { useAnalysis } from '@/components/chem/StructureImage'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -49,7 +51,7 @@ export function NotFound({ path, what }: { path: string; what: string }) {
 
 /** The fields the form edits. Who made it, when, its owner and version are kept by the data layer. */
 const EDITABLE = [
-  'kind', 'sectionId', 'name', 'synonyms', 'code', 'cas', 'pubchemCid', 'smiles', 'category', 'supplier', 'catalogNo', 'lot',
+  'kind', 'sectionId', 'name', 'synonyms', 'code', 'cas', 'pubchemCid', 'smiles', 'molfile', 'category', 'supplier', 'catalogNo', 'lot',
   'purity', 'hazard', 'containerSize', 'quantity', 'unit', 'minQuantity', 'receivedAt', 'openedAt', 'expiresAt', 'private',
   'tags', 'project', 'notes', 'links',
 ] as const satisfies readonly (keyof Item)[]
@@ -98,6 +100,14 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
   const someoneElses = !!item && !!item.owner && item.owner !== user?.uid
   const categories = categoryChoices(db.items.map((i) => i.category))
 
+  // The categories the structure fits. The first fills an empty category by itself; the others are offered.
+  const { analysis } = useAnalysis(d.smiles)
+  const detected = d.smiles ? (analysis?.categories ?? []) : []
+  useEffect(() => {
+    const first = analysis?.categories[0]
+    if (first) setD((cur) => (cur.category.trim() ? cur : { ...cur, category: first }))
+  }, [analysis])
+
   const save = async () => {
     if (!d.name.trim()) return
     const values: Partial<Item> = {
@@ -130,9 +140,9 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
     >
       <PageHeader eyebrow={item ? `Edit ${label.one}` : `New ${label.one}`} title={d.name.trim() || (item ? 'Unnamed' : `Add a ${label.one}`)} />
 
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <Section title="What it is">
-          <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <FormField label="Name" htmlFor="f-name" className="sm:col-span-2">
               <Input id="f-name" autoFocus={!item} required placeholder={kind === 'reagent' ? 'e.g. Glycine' : 'e.g. Gly-Gly, batch 3'} dir="auto" {...text('name')} />
             </FormField>
@@ -155,7 +165,29 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
                 />
               </div>
             </FormField>
-            <FormField label="Category" htmlFor="f-category" hint="Pick one or type your own.">
+            <FormField label="Other names" htmlFor="f-synonyms" hint="Separate with ;  Search finds these too.">
+              <Input id="f-synonyms" placeholder="Aminoacetic acid; Gly" dir="auto" {...text('synonyms')} />
+            </FormField>
+            <FormField label="Code on the label" htmlFor="f-code">
+              <Input id="f-code" placeholder="e.g. AA-012" {...text('code')} />
+            </FormField>
+            <FormField label="Structure" className="sm:col-span-2">
+              <StructureField value={{ smiles: d.smiles, molfile: d.molfile }} onChange={(v) => setD((cur) => ({ ...cur, ...v }))} />
+            </FormField>
+            <FormField label="Category" htmlFor="f-category" hint={
+                detected.length > 0 ? (
+                  <span className="flex flex-wrap items-center gap-1">
+                    Fits:
+                    {detected.map((c) => (
+                      <button key={c} type="button" onClick={() => set('category', c)} className={c === d.category ? 'rounded-full bg-brand-teal/10 px-2 py-0.5 text-brand-teal' : 'rounded-full border px-2 py-0.5 hover:border-brand-teal/60'}>
+                        {c}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  'Pick one or type your own. Filled in by itself from the structure.'
+                )
+              }>
               <Input id="f-category" list="category-choices" placeholder="e.g. Amino acid" {...text('category')} />
               <datalist id="category-choices">
                 {categories.map((c) => (
@@ -163,20 +195,11 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
                 ))}
               </datalist>
             </FormField>
-            <FormField label="Other names" htmlFor="f-synonyms" hint="Separate with ;  Search finds these too.">
-              <Input id="f-synonyms" placeholder="Aminoacetic acid; Gly" dir="auto" {...text('synonyms')} />
-            </FormField>
-            <FormField label="Code on the label" htmlFor="f-code">
-              <Input id="f-code" placeholder="e.g. AA-012" {...text('code')} />
-            </FormField>
-            <FormField label="Structure (SMILES)" htmlFor="f-smiles" hint="Drawing the structure comes in a later step." className="sm:col-span-2">
-              <Input id="f-smiles" placeholder="NCC(=O)O" className="font-mono" {...text('smiles')} />
-            </FormField>
           </div>
         </Section>
 
         <Section title="How much, and where">
-          <div className="grid gap-3.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             <FormField label="Amount" htmlFor="f-qty">
               <Input id="f-qty" inputMode="decimal" className="tabular" {...text('quantity')} />
             </FormField>
@@ -198,7 +221,7 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
         </Section>
 
         <Section title={kind === 'reagent' ? 'Supplier and safety' : 'Details and safety'}>
-          <div className="grid gap-3.5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
             {kind === 'reagent' && (
               <>
                 <FormField label="Supplier" htmlFor="f-supplier">
@@ -250,7 +273,7 @@ function ItemForm({ kind, item, db }: { kind: ItemKind; item?: Item; db: Snapsho
                 </span>
               </span>
             </label>
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <FormField label="Project" htmlFor="f-project">
                 <Input id="f-project" list="project-choices" {...text('project')} />
                 <datalist id="project-choices">

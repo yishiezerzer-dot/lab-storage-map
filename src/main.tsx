@@ -1,3 +1,4 @@
+import './lib/process-shim'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/heebo/400.css'
 import '@fontsource/heebo/500.css'

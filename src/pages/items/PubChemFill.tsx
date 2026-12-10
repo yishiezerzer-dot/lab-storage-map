@@ -3,6 +3,7 @@ import { Globe, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { StructureImage } from '@/components/chem/StructureImage'
 import { lookupPubChem, type PubChemHit } from '@/lib/pubchem'
 
 /**
@@ -40,6 +41,7 @@ export function PubChemFill({ name, cas, onApply }: { name: string; cas: string;
             <DialogTitle>Is this the right compound?</DialogTitle>
             <DialogDescription>Found on PubChem. Fields you've already filled in are kept.</DialogDescription>
           </DialogHeader>
+          {hit && <StructureImage smiles={hit.smiles} label={hit.title} className="h-36 w-full rounded-lg border" />}
           {hit && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Name</dt>

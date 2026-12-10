@@ -25,9 +25,9 @@ export function LocationPicker({ db, sectionId, onChange }: { db: Snapshot; sect
   }
 
   return (
-    <div className="grid gap-2 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <Select value={roomId || NONE} onValueChange={pickRoom}>
-        <SelectTrigger className="w-full" aria-label="Room">
+        <SelectTrigger className="w-full min-w-0" aria-label="Room">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -40,7 +40,7 @@ export function LocationPicker({ db, sectionId, onChange }: { db: Snapshot; sect
         </SelectContent>
       </Select>
       <Select value={place?.unit.id ?? ''} onValueChange={(id) => onChange(firstShelf(id))} disabled={!place}>
-        <SelectTrigger className="w-full" aria-label="Cabinet, fridge or drawer unit">
+        <SelectTrigger className="w-full min-w-0" aria-label="Cabinet, fridge or drawer unit">
           <SelectValue placeholder="Cabinet" />
         </SelectTrigger>
         <SelectContent>
@@ -52,7 +52,7 @@ export function LocationPicker({ db, sectionId, onChange }: { db: Snapshot; sect
         </SelectContent>
       </Select>
       <Select value={sectionId} onValueChange={onChange} disabled={!place}>
-        <SelectTrigger className="w-full" aria-label="Shelf or drawer">
+        <SelectTrigger className="w-full min-w-0" aria-label="Shelf or drawer">
           <SelectValue placeholder="Shelf" />
         </SelectTrigger>
         <SelectContent>

@@ -161,3 +161,8 @@
 }
 
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* RDKit draws black on transparent: turn the drawing light in dark mode, keeping atom colours readable. */
+.dark .structure-svg {
+  filter: invert(0.92) hue-rotate(180deg);
+}

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Download, Loader2, MapPin, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/app/PageHeader'
+import { StructureImage } from '@/components/chem/StructureImage'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -208,7 +209,8 @@ function ItemTable({ items, places, today, onOpen }: { items: Item[]; places: Ma
       <table className="w-full text-sm">
         <thead className="hidden border-b bg-muted/40 text-left text-xs text-muted-foreground md:table-header-group">
           <tr>
-            <th className="px-4 py-2 font-medium">Name</th>
+            <th className="w-20 py-2 pl-4"><span className="sr-only">Structure</span></th>
+            <th className="px-3 py-2 font-medium">Name</th>
             <th className="px-3 py-2 font-medium">Category</th>
             <th className="px-3 py-2 text-right font-medium">Amount</th>
             <th className="px-3 py-2 font-medium">Location</th>
@@ -227,7 +229,10 @@ function ItemTable({ items, places, today, onOpen }: { items: Item[]; places: Ma
                 onKeyDown={(e) => e.key === 'Enter' && onOpen(i)}
                 className="grid cursor-pointer grid-cols-[1fr_auto] gap-x-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-brand-teal/5 md:table-row md:p-0"
               >
-                <td className="min-w-0 md:px-4 md:py-2.5">
+                <td className="hidden py-1.5 pl-4 md:table-cell">
+                  {i.smiles ? <StructureImage smiles={i.smiles} label={i.name} className="h-12 w-16" /> : <div className="h-12 w-16" />}
+                </td>
+                <td className="min-w-0 md:px-3 md:py-2.5">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Link to={i.id} relative="path" className="font-medium hover:text-brand-teal" dir="auto" onClick={(e) => e.stopPropagation()}>
                       {i.name || 'Unnamed'}

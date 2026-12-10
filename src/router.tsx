@@ -4,6 +4,7 @@ import { MapPage } from '@/map/MapPage'
 import { HomePage } from '@/pages/HomePage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { SettingsPage } from '@/pages/SettingsPage'
+import { StructureSearchPage } from '@/pages/StructureSearchPage'
 import { ItemDetailPage } from '@/pages/items/ItemDetailPage'
 import { ItemFormPage } from '@/pages/items/ItemFormPage'
 import { ItemsPage } from '@/pages/items/ItemsPage'
@@ -24,7 +25,7 @@ export const router = createHashRouter([
       { path: '/products/new', element: <ItemFormPage kind="product" key="product-new" /> },
       { path: '/products/:id', element: <ItemDetailPage kind="product" /> },
       { path: '/products/:id/edit', element: <ItemFormPage kind="product" key="product-edit" /> },
-      { path: '/search', element: <PlaceholderPage eyebrow="Find & organize" title="Structure search" step="step 5" /> },
+      { path: '/search', element: <StructureSearchPage /> },
       { path: '/reorder', element: <ReorderPage /> },
       { path: '/activity', element: <PlaceholderPage eyebrow="Find & organize" title="Activity" step="step 8" /> },
       { path: '/projects', element: <PlaceholderPage eyebrow="Find & organize" title="Projects & tags" step="step 8" /> },

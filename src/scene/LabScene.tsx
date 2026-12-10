@@ -2,6 +2,7 @@ import { CameraControls, Grid } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { useTheme } from '@/app/theme'
 import { useStore } from '@/data/store'
 import { roomsBounds, slotLayout, toWorld, unitFront, type Vec3 } from './geometry'
 import { Room } from './Room'
@@ -14,6 +15,8 @@ const FOV = 45
 export function LabScene() {
   const db = useStore((s) => s.db)
   const rooms = useMemo(() => new Map(db.rooms.map((r) => [r.id, r])), [db.rooms])
+  // Dark mode: the lab model stays as it is, on a dark floor grid.
+  const dark = useTheme((s) => s.theme) === 'dark'
 
   return (
     <div className="absolute inset-0">
@@ -23,7 +26,7 @@ export function LabScene() {
       // A click on empty floor (not a drag of the view) deselects, as in any editor.
       onPointerMissed={(e) => e.type === 'click' && !useStore.getState().roomTool && useStore.getState().select(null)}
     >
-      <color attach="background" args={['#f4f5f7']} />
+      <color attach="background" args={[dark ? '#121920' : '#f4f5f7']} />
       <hemisphereLight args={['#ffffff', '#d5dae0', 1.1]} />
       <directionalLight position={[6, 14, 8]} intensity={1.3} />
       <directionalLight position={[-8, 6, -4]} intensity={0.35} />
@@ -32,8 +35,8 @@ export function LabScene() {
         infiniteGrid
         cellSize={0.5}
         sectionSize={2}
-        cellColor="#e3e6ea"
-        sectionColor="#d3d8de"
+        cellColor={dark ? '#1d2731' : '#e3e6ea'}
+        sectionColor={dark ? '#283542' : '#d3d8de'}
         fadeDistance={70}
         fadeStrength={1.5}
       />

@@ -51,10 +51,10 @@ export function UnitForm({ unit }: { unit: Unit }) {
   const remove = () => deleteUnit(unit)
 
   return (
-    <section className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+    <section className="mt-3 rounded-xl border border-border bg-muted/60 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Unit settings</h3>
-        <p className="text-[11px] text-slate-400">On the map: drag it or the ball to move, bars to resize, arrow for height</p>
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Unit settings</h3>
+        <p className="text-[11px] text-muted-foreground">On the map: drag it or the ball to move, bars to resize, arrow for height</p>
       </div>
       <div
         className="grid gap-2.5"
@@ -127,12 +127,12 @@ export function SectionsEditor({ unit, sections }: { unit: Unit; sections: Secti
   }
 
   return (
-    <section className="mt-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Shelves & drawers</h3>
+    <section className="mt-3 rounded-xl border border-border bg-muted/60 p-3">
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Shelves & drawers</h3>
       <ul className="grid gap-1.5">
         {sections.map((s) => (
           <li key={s.id + s.version} className="flex items-center gap-2">
-            <span className="w-12 text-[11px] text-slate-400">{s.kind}</span>
+            <span className="w-12 text-[11px] text-muted-foreground">{s.kind}</span>
             <Input
               defaultValue={s.label}
               className="h-8"

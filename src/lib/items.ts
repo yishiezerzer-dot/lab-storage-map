@@ -2,6 +2,7 @@
 import { formatDistanceToNowStrict } from 'date-fns'
 import type { Item, ItemKind, Room, Section, Snapshot, Unit } from '@/data/types'
 import { locationPath, normalize } from './search'
+import { unitFor } from './units'
 
 export interface Place {
   room: Room
@@ -52,7 +53,7 @@ export const todayISO = (now = new Date()) =>
 /** "2 bottles", "0.5 g", or "–" when no amount is known. */
 export function fmtAmount(quantity: number, unit: string) {
   const n = Number.isInteger(quantity) ? String(quantity) : String(Math.round(quantity * 1000) / 1000)
-  return unit ? `${n} ${unit}` : n
+  return unit ? `${n} ${unitFor(quantity, unit)}` : n
 }
 
 export interface ItemFilters {

@@ -54,6 +54,10 @@ describe('warnings', () => {
     expect(fmtAmount(2, 'bottles')).toBe('2 bottles')
     expect(fmtAmount(0.1 + 0.2, 'g')).toBe('0.3 g')
     expect(fmtAmount(5, '')).toBe('5')
+    expect(fmtAmount(1, 'bottles')).toBe('1 bottle')
+    expect(fmtAmount(1, 'boxes')).toBe('1 box')
+    expect(fmtAmount(1, 'g')).toBe('1 g')
+    expect(fmtAmount(0.5, 'bottles')).toBe('0.5 bottles')
   })
 })
 

@@ -245,7 +245,7 @@ function ItemTable({ items, places, today, onOpen }: { items: Item[]; places: Ma
                   </div>
                 </td>
                 <td className="hidden px-3 py-2.5 text-muted-foreground md:table-cell">{i.category}</td>
-                <td className={cn('tabular text-right md:px-3 md:py-2.5', isLow(i) && 'font-medium text-amber-700 dark:text-amber-300')}>
+                <td className={cn('tabular text-right whitespace-nowrap md:px-3 md:py-2.5', isLow(i) && 'font-medium text-amber-700 dark:text-amber-300')}>
                   {fmtAmount(i.quantity, i.unit)}
                   {i.minQuantity > 0 && <div className="text-[0.7rem] font-normal text-muted-foreground">min {fmtAmount(i.minQuantity, i.unit)}</div>}
                 </td>

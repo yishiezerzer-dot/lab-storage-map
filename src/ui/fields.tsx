@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 
 export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <label className={cn('flex flex-col gap-1 text-xs font-medium text-slate-600', className)}>
+    <label className={cn('flex flex-col gap-1 text-xs font-medium text-foreground/80', className)}>
       {label}
       {children}
     </label>
@@ -26,7 +26,7 @@ export function Select({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={cn(
-        'h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-slate-900 shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         className,
       )}
     >

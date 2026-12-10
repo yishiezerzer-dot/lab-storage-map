@@ -19,7 +19,7 @@ export function MapPage() {
   }, [])
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-[#f4f5f7] text-slate-900">
+    <div className="absolute inset-0 overflow-hidden bg-[#f4f5f7] text-foreground">
       <LabScene />
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-start gap-2 p-3 ${panelOpen ? 'md:pr-[400px]' : ''}`}

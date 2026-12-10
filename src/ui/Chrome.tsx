@@ -15,23 +15,23 @@ export function Toolbar() {
   const redoCount = useStore((s) => s.redoCount)
   const [roomsOpen, setRoomsOpen] = useState(false)
   const { setEditMode, setRoomTool, flyTo, undo, redo, setShortcutsOpen } = useStore.getState()
-  const iconBtn = 'h-11 w-11 rounded-xl bg-white/95 shadow-md'
+  const iconBtn = 'h-11 w-11 rounded-xl bg-card/95 text-foreground shadow-md dark:bg-card/95'
 
   return (
     <div className="flex items-center gap-2">
       <StatusBadge />
       {editMode && (
         <>
-          <Button variant="outline" className="h-11 rounded-xl bg-white/95 shadow-md" onClick={addUnit}>
+          <Button variant="outline" className="h-11 rounded-xl bg-card/95 text-foreground shadow-md dark:bg-card/95" onClick={addUnit}>
             <Plus /> <span className="hidden sm:inline">Unit</span>
           </Button>
-          <Button variant="outline" className="h-11 rounded-xl bg-white/95 shadow-md" onClick={addWall}>
+          <Button variant="outline" className="h-11 rounded-xl bg-card/95 text-foreground shadow-md dark:bg-card/95" onClick={addWall}>
             <BrickWall /> <span className="hidden sm:inline">Wall</span>
           </Button>
           <Button
             variant="outline"
             aria-pressed={roomTool}
-            className={`h-11 rounded-xl shadow-md ${roomTool ? 'bg-blue-50 text-blue-700 ring-2 ring-blue-500' : 'bg-white/95'}`}
+            className={`h-11 rounded-xl shadow-md ${roomTool ? 'bg-brand-teal/10 text-brand-teal ring-2 ring-brand-teal' : 'bg-card/95'}`}
             onClick={() => setRoomTool(!roomTool)}
           >
             <SquareDashed /> <span className="hidden sm:inline">Rooms</span>
@@ -49,7 +49,7 @@ export function Toolbar() {
       )}
       <Button
         variant="outline"
-        className="h-11 rounded-xl bg-white/95 shadow-md"
+        className="h-11 rounded-xl bg-card/95 text-foreground shadow-md dark:bg-card/95"
         aria-label="Show the whole lab"
         title="Show the whole lab"
         onClick={() => flyTo('overview')}
@@ -57,7 +57,7 @@ export function Toolbar() {
         <Home />
       </Button>
       <Button
-        className={`h-11 rounded-xl shadow-md ${editMode ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-white/95 text-slate-800 ring-1 ring-slate-200 hover:bg-white'}`}
+        className={`h-11 rounded-xl shadow-md ${editMode ? 'bg-brand-teal text-white hover:bg-brand-teal/90' : 'bg-card/95 text-foreground ring-1 ring-border hover:bg-card'}`}
         aria-pressed={editMode}
         onClick={() => setEditMode(!editMode)}
       >
@@ -67,7 +67,7 @@ export function Toolbar() {
       {roomsOpen && <RoomsDialog onClose={() => setRoomsOpen(false)} />}
       <ShortcutsDialog />
       {editMode && roomTool && (
-        <div className="absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl bg-white/95 p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200">
+        <div className="absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl bg-card/95 p-3 text-sm text-foreground/80 shadow-xl ring-1 ring-border">
           <p className="min-w-[200px] flex-1">
             <b>Room shapes:</b> drag a blue ball to move a room, a blue bar to resize it.
           </p>
@@ -129,9 +129,9 @@ function ShortcutsDialog() {
           {SHORTCUTS.map(([keys, what]) => (
             <div key={keys} className="contents">
               <dt>
-                <kbd className="rounded-md border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-slate-700">{keys}</kbd>
+                <kbd className="rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-foreground/80">{keys}</kbd>
               </dt>
-              <dd className="text-slate-600">{what}</dd>
+              <dd className="text-foreground/80">{what}</dd>
             </div>
           ))}
         </dl>
@@ -160,7 +160,7 @@ function StatusBadge() {
   const saving = useStore((s) => s.saving > 0)
   if (saving)
     return (
-      <span className="flex h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-xs font-medium text-slate-600 shadow ring-1 ring-slate-200">
+      <span className="flex h-8 items-center gap-1.5 rounded-full bg-card/95 px-3 text-xs font-medium text-foreground/80 shadow ring-1 ring-border">
         <Loader2 className="size-3.5 animate-spin" /> Saving
       </span>
     )
@@ -191,17 +191,17 @@ export function EmptyState() {
   if (status === 'error')
     return (
       <Centered>
-        <CloudOff className="mx-auto size-8 text-slate-400" />
-        <h2 className="mt-3 text-base font-semibold text-slate-900">Can't reach the lab database</h2>
-        <p className="mt-1 text-sm text-slate-500">Check the connection and reload the page.</p>
+        <CloudOff className="mx-auto size-8 text-muted-foreground" />
+        <h2 className="mt-3 font-heading text-lg font-medium">Can't reach the lab database</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Check the connection and reload the page.</p>
       </Centered>
     )
 
   return (
     <Centered>
-      <Box className="mx-auto size-8 text-blue-600" />
-      <h2 className="mt-3 text-base font-semibold text-slate-900">The inventory is empty</h2>
-      <p className="mt-1 text-sm text-slate-500">
+      <Box className="mx-auto size-8 text-brand-teal" />
+      <h2 className="mt-3 font-heading text-lg font-medium">The inventory is empty</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
         Load the starter layout of the lab (rooms, cabinets, fridges, freezers and a few example items). You can change
         all of it afterwards in Edit mode.
       </p>
@@ -223,7 +223,7 @@ export function EmptyState() {
 function Centered({ children }: { children: React.ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
-      <div className="pointer-events-auto max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl ring-1 ring-slate-200">{children}</div>
+      <div className="pointer-events-auto max-w-sm rounded-2xl border bg-card p-6 text-center text-card-foreground shadow-xl">{children}</div>
     </div>
   )
 }

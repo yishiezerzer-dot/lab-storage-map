@@ -57,7 +57,7 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
   const sections = unit ? db.sections.filter((s) => s.unitId === unit.id).sort((a, b) => a.index - b.index) : []
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border bg-[#f4f5f7] text-slate-900">
+    <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border bg-[#f4f5f7] text-foreground">
       <LabScene />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30 p-3 md:pr-[400px]">
         <div className="pointer-events-auto">
@@ -67,25 +67,25 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
 
       <aside
         aria-label="Shelves and drawers"
-        className="absolute inset-x-0 bottom-0 z-20 flex max-h-[55%] flex-col rounded-t-2xl bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.12)] ring-1 ring-slate-200 md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[380px] md:rounded-2xl md:shadow-xl"
+        className="absolute inset-x-0 bottom-0 z-20 flex max-h-[55%] flex-col rounded-t-2xl bg-card shadow-[0_-8px_30px_rgba(15,23,42,0.12)] ring-1 ring-border md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[380px] md:rounded-2xl md:shadow-xl"
       >
-        <header className="border-b border-slate-100 px-5 py-3">
+        <header className="border-b border-border px-5 py-3">
           {unit ? (
             <>
               <h3 className="truncate text-base font-semibold">{unit.name}</h3>
-              <p className="truncate text-xs text-slate-500">
+              <p className="truncate text-xs text-muted-foreground">
                 {room?.name} · {TYPE_LABEL[unit.type]}
               </p>
             </>
           ) : (
-            <p className="flex items-center gap-2 text-sm text-slate-500">
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <MapPin className="size-4" /> Click a cabinet on the map, or find it with the search box.
             </p>
           )}
         </header>
         <div className="flex-1 overflow-y-auto overscroll-contain p-2" role="radiogroup" aria-label="Shelf or drawer">
-          {unit && !isStorage(unit.type) && <p className="px-3 py-2 text-sm text-slate-500">This one isn't storage. Pick a cabinet, fridge or drawer unit.</p>}
-          {unit && isStorage(unit.type) && sections.length === 0 && <p className="px-3 py-2 text-sm text-slate-500">No shelves or drawers yet. Add them on the Map page in Edit mode.</p>}
+          {unit && !isStorage(unit.type) && <p className="px-3 py-2 text-sm text-muted-foreground">This one isn't storage. Pick a cabinet, fridge or drawer unit.</p>}
+          {unit && isStorage(unit.type) && sections.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No shelves or drawers yet. Add them on the Map page in Edit mode.</p>}
           {sections.map((s) => {
             const count = db.items.filter((i) => i.sectionId === s.id).length
             const on = s.id === sectionId
@@ -97,15 +97,15 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
                 aria-checked={on}
                 onClick={() => useStore.getState().select(unit!.id, s.id)}
                 onDoubleClick={() => onPick(s.id)}
-                className={cn('flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm', on ? 'bg-brand-teal/10 font-medium text-brand-teal ring-1 ring-brand-teal/40' : 'hover:bg-slate-50')}
+                className={cn('flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm', on ? 'bg-brand-teal/10 font-medium text-brand-teal ring-1 ring-brand-teal/40' : 'hover:bg-muted')}
               >
                 {s.label}
-                <span className="text-xs text-slate-500 tabular-nums">{count ? `${count} item${count === 1 ? '' : 's'}` : 'empty'}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{count ? `${count} item${count === 1 ? '' : 's'}` : 'empty'}</span>
               </button>
             )
           })}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-slate-100 p-3">
+        <footer className="flex justify-end gap-2 border-t border-border p-3">
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>

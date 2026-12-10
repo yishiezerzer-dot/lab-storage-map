@@ -1,5 +1,6 @@
 // The edit operations, as pure functions over a Snapshot. Both backends (Firestore and the
 // in-browser stand-in) run every change through applyOp, so the app shows exactly what gets saved.
+import { unitFor } from '@/lib/units'
 import {
   ENTITIES,
   makeItem,
@@ -195,12 +196,12 @@ export function applyOp(db: Snapshot, op: Op, actor: Actor, now: string): { db: 
       version: cur.version + 1,
     }
     next.items[i] = row
-    const unit = cur.unit ? ' ' + cur.unit : ''
+    const unit = (n: number) => (cur.unit ? ' ' + unitFor(n, cur.unit) : '')
     note(
       op.type,
       'items',
       row as unknown as AnyRecord,
-      op.type === 'use' ? `used ${trim(Number(op.amount))}${unit}, ${quantity}${unit} left` : `${cur.quantity} → ${quantity}${unit}`,
+      op.type === 'use' ? `used ${trim(Number(op.amount))}${unit(trim(Number(op.amount)))}, ${quantity}${unit(quantity)} left` : `${cur.quantity} → ${quantity}${unit(quantity)}`,
     )
     return { db: next, log }
   }

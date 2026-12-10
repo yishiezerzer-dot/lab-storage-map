@@ -7,6 +7,7 @@ import { useStore } from '@/data/store'
 import type { Item, Section, Unit } from '@/data/types'
 import { isStorage, TYPE_LABEL } from '@/scene/geometry'
 import { KIND_LABEL, todayISO } from '@/lib/items'
+import { unitFor } from '@/lib/units'
 import { ItemBadges } from '@/pages/items/parts'
 import { SectionsEditor, UnitForm } from './UnitForm'
 
@@ -31,13 +32,13 @@ export function UnitPanel() {
   return (
     <aside
       aria-label={unit.name}
-      className="absolute inset-x-0 bottom-0 z-20 flex max-h-[55vh] flex-col rounded-t-2xl bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.12)] ring-1 ring-slate-200 md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[380px] md:rounded-2xl md:shadow-xl"
+      className="absolute inset-x-0 bottom-0 z-20 flex max-h-[55vh] flex-col rounded-t-2xl bg-card shadow-[0_-8px_30px_rgba(15,23,42,0.12)] ring-1 ring-border md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[380px] md:rounded-2xl md:shadow-xl"
     >
-      <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200 md:hidden" />
-      <header className="flex items-start gap-3 border-b border-slate-100 px-5 pt-3 pb-3 md:pt-4">
+      <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-border md:hidden" />
+      <header className="flex items-start gap-3 border-b border-border px-5 pt-3 pb-3 md:pt-4">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold text-slate-900">{unit.name}</h2>
-          <p className="truncate text-xs text-slate-500">
+          <h2 className="truncate text-base font-semibold text-foreground">{unit.name}</h2>
+          <p className="truncate text-xs text-muted-foreground">
             {room?.name} · {TYPE_LABEL[unit.type]}
           </p>
         </div>
@@ -62,7 +63,7 @@ export function UnitPanel() {
               />
             ))}
             {sections.length === 0 && (
-              <p className="px-2 py-4 text-sm text-slate-500">No shelves or drawers yet. Add them in Edit mode.</p>
+              <p className="px-2 py-4 text-sm text-muted-foreground">No shelves or drawers yet. Add them in Edit mode.</p>
             )}
           </div>
         )}
@@ -86,8 +87,8 @@ function SectionBlock({ unit, section, items, active, canAdd }: { unit: Unit; se
     <div ref={ref} className={`rounded-xl px-2 py-1.5 transition-colors ${active ? 'bg-brand-teal/5 ring-1 ring-brand-teal/30' : ''}`}>
       <div className="flex items-center gap-1">
         <button className="flex min-w-0 flex-1 items-center justify-between rounded-md px-1 py-1 text-left" onClick={() => useStore.getState().select(unit.id, section.id)}>
-          <span className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{section.label}</span>
-          <span className="text-[11px] text-slate-400 tabular-nums">{items.length || ''}</span>
+          <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{section.label}</span>
+          <span className="text-[11px] text-muted-foreground tabular-nums">{items.length || ''}</span>
         </button>
         {canAdd && (
           <DropdownMenu>
@@ -106,22 +107,22 @@ function SectionBlock({ unit, section, items, active, canAdd }: { unit: Unit; se
           </DropdownMenu>
         )}
       </div>
-      {sorted.length === 0 && <p className="px-1 pb-1 text-sm text-slate-400">Empty</p>}
-      <ul className="divide-y divide-slate-100">
+      {sorted.length === 0 && <p className="px-1 pb-1 text-sm text-muted-foreground">Empty</p>}
+      <ul className="divide-y divide-border">
         {sorted.map((item) => (
           <li key={item.id}>
-            <Link to={`${KIND_LABEL[item.kind].path}/${item.id}`} className="group flex items-center gap-2 rounded-md py-2 pr-1 pl-1 hover:bg-slate-50">
+            <Link to={`${KIND_LABEL[item.kind].path}/${item.id}`} className="group flex items-center gap-2 rounded-md py-2 pr-1 pl-1 hover:bg-muted">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-900" dir="auto">
+                <p className="truncate text-sm font-medium text-foreground" dir="auto">
                   {item.name}
                 </p>
-                {item.category && <p className="truncate text-xs text-slate-500">{item.category}</p>}
+                {item.category && <p className="truncate text-xs text-muted-foreground">{item.category}</p>}
                 <ItemBadges item={item} today={today} className="mt-1 empty:hidden" />
               </div>
-              <span className={`shrink-0 text-sm tabular-nums ${item.quantity === 0 ? 'text-red-600' : 'text-slate-700'}`}>
-                {item.quantity} <span className="text-xs text-slate-500">{item.unit}</span>
+              <span className={`shrink-0 text-sm tabular-nums ${item.quantity === 0 ? 'text-red-600' : 'text-foreground/80'}`}>
+                {item.quantity} <span className="text-xs text-muted-foreground">{unitFor(item.quantity, item.unit)}</span>
               </span>
-              <ChevronRight className="size-4 shrink-0 text-slate-300 group-hover:text-slate-500" />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-muted-foreground" />
             </Link>
           </li>
         ))}

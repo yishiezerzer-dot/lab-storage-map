@@ -100,11 +100,11 @@ function RoomRow({ room, pieceNo }: { room: Room; pieceNo?: number }) {
   }
 
   return (
-    <div className={pieceNo ? 'ml-5 rounded-xl border border-dashed border-slate-300 p-3' : 'rounded-xl border border-slate-200 p-3'}>
+    <div className={pieceNo ? 'ml-5 rounded-xl border border-dashed border-border p-3' : 'rounded-xl border border-border p-3'}>
       <div className="flex items-end gap-2">
         {pieceNo ? (
-          <p className="flex-1 text-sm text-slate-600">
-            Piece {pieceNo} <span className="text-slate-400">· X/Z measured from the room's corner</span>
+          <p className="flex-1 text-sm text-foreground/80">
+            Piece {pieceNo} <span className="text-muted-foreground">· X/Z measured from the room's corner</span>
           </p>
         ) : (
           <Field label="Name" className="flex-1">

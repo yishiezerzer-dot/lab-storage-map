@@ -50,14 +50,14 @@ export function HomePage() {
       />
       <div className="brand-band mb-6" />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {ACTIONS.map((a) => (
-          <Link key={a.to} to={a.to} className="group flex flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:border-brand-teal/60">
+          <Link key={a.to} to={a.to} className="group flex flex-col gap-2 rounded-xl border bg-card p-3 transition-colors hover:border-brand-teal/60 sm:p-4">
             <span className={`flex size-9 items-center justify-center rounded-lg ${a.tone}`}>
               <a.icon className="size-[1.1rem]" strokeWidth={1.75} />
             </span>
-            <span className="font-heading font-medium">{a.title}</span>
-            <span className="text-xs text-muted-foreground">{a.text}</span>
+            <span className="font-heading text-sm leading-snug font-medium sm:text-base">{a.title}</span>
+            <span className="hidden text-xs text-muted-foreground sm:block">{a.text}</span>
           </Link>
         ))}
       </div>

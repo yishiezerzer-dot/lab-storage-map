@@ -71,9 +71,13 @@ function CameraRig() {
   const hasRooms = useStore((s) => s.db.rooms.length > 0)
   const { flyTo } = useStore.getState()
 
-  // First time there is a layout, frame all rooms.
+  // First time there is a layout, frame all rooms, or the shelf/cabinet still chosen (back from an item's page).
   useEffect(() => {
-    if (hasRooms) flyTo('overview')
+    if (!hasRooms) return
+    const { selectedUnitId, selectedSectionId } = useStore.getState()
+    if (selectedSectionId) flyTo('section', selectedSectionId)
+    else if (selectedUnitId) flyTo('unit', selectedUnitId)
+    else flyTo('overview')
   }, [hasRooms, flyTo])
 
   useEffect(() => {

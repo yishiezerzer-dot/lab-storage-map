@@ -1,6 +1,7 @@
 // Starter layout measured from the LiDAR scan of the lab (2026-12-09). Rooms, walls and units were read
 // off top-down and wall-by-wall views of the scan, so positions and sizes are real metres (to ~10 cm).
-// Everything can still be adjusted in Edit mode.
+// The floor plan is drawn SCALE times larger than measured (heights stay real) so the aisles are
+// roomier to move through in 3D. Everything can still be adjusted in Edit mode.
 //
 // The measurements below are written in the SCAN's own frame, so they can be checked against it:
 //   sx runs along the corridor: main entrance at sx 7.9, yellow exit door at sx -5.6;
@@ -13,9 +14,12 @@ type Span = [number, number]
 /** Which way the unit's front faces, in the scan frame. */
 type Face = '+x' | '-x' | '+z' | '-z'
 
+const SCALE = 1.3
 const r2 = (v: number) => Math.round(v * 100) / 100
-const AX = (sx: number) => r2(7.9 - sx)
-const AZ = (sz: number) => r2(0.9 - sz)
+const AX = (sx: number) => r2((7.9 - sx) * SCALE)
+const AZ = (sz: number) => r2((0.9 - sz) * SCALE)
+/** A measured length on the floor plan, scaled. */
+const L = (a: number, b: number) => r2((b - a) * SCALE)
 const ROT: Record<Face, Rotation> = { '+x': 270, '-x': 90, '+z': 180, '-z': 0 }
 
 const rooms: Room[] = []
@@ -29,7 +33,7 @@ function room(id: string, name: string, [x0, x1]: Span, [z0, z1]: Span, color: s
   const z = AZ(z1)
   const [px, pz] = partOf ? corner.get(partOf)! : [0, 0]
   if (!partOf) corner.set(id, [x, z])
-  rooms.push({ id, name, x: r2(x - px), z: r2(z - pz), width: r2(x1 - x0), depth: r2(z1 - z0), color, partOf, version: 1 })
+  rooms.push({ id, name, x: r2(x - px), z: r2(z - pz), width: L(x0, x1), depth: L(z0, z1), color, partOf, version: 1 })
 }
 
 type SectionSpec = { shelves?: number; drawers?: number; shelfLabel?: string; drawerLabel?: string; shelfLabels?: string[] }
@@ -56,8 +60,8 @@ function unit(
     x: r2(AX((x0 + x1) / 2) - rx),
     z: r2(AZ((z0 + z1) / 2) - rz),
     rotation: ROT[face],
-    width: r2(alongZ ? z1 - z0 : x1 - x0),
-    depth: r2(alongZ ? x1 - x0 : z1 - z0),
+    width: alongZ ? L(z0, z1) : L(x0, x1),
+    depth: alongZ ? L(x0, x1) : L(z0, z1),
     height,
     version: 1,
   })

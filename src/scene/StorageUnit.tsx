@@ -227,11 +227,12 @@ export function StorageUnit({ unit, room, sections, introDelay }: { unit: Unit; 
 
         {storage &&
           slots
-            .filter((s) => s.section.kind === 'drawer')
-            .map(({ section, center, size }) => (
+            // Racks behind the doors only show while the unit is open, set back inside it.
+            .filter((s) => s.section.kind === 'drawer' && (!s.inner || shown))
+            .map(({ section, center, size, inner: back }) => (
               <Drawer
                 key={section.id}
-                at={[0, center[1], d / 2]}
+                at={[center[0], center[1], back ? d / 2 - 0.05 : d / 2]}
                 size={size}
                 active={section.id === selectedSectionId}
                 out={open && section.id === selectedSectionId}

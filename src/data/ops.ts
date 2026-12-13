@@ -323,6 +323,7 @@ export function normalizeSnapshot(raw: RawSnapshot): Snapshot {
       kind: str(r.kind) === 'drawer' ? 'drawer' : 'shelf',
       index: num(r.index, 1),
       label: str(r.label),
+      ...(num(r.column, 1) > 1 ? { column: num(r.column, 1) } : {}),
       version: num(r.version, 1),
     })),
     items: rows('items').map(normalizeItem),

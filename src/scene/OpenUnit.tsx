@@ -6,7 +6,7 @@ import { useRef } from 'react'
 import * as THREE from 'three'
 import { useStore } from '@/data/store'
 import type { Item, UnitType } from '@/data/types'
-import { WALL, type SlotLayout } from './geometry'
+import { DIVIDER, WALL, type SlotLayout } from './geometry'
 import { CRIMSON, damp, GLASS_TINTS, HANDLE, reducedMotion } from './style'
 
 type V3 = [number, number, number]
@@ -45,7 +45,7 @@ export function OpenUnit({
   const sash = useRef<THREE.Group>(null)
   const glass = useRef<THREE.MeshStandardMaterial>(null)
 
-  const drawers = slots.filter((s) => s.section.kind === 'drawer')
+  const drawers = slots.filter((s) => s.section.kind === 'drawer' && !s.inner)
   const drawerTop = drawers.length ? Math.max(...drawers.map((s) => s.center[1] + s.size[1] / 2)) : 0
   const lo = drawerTop + 0.02
   const hi = h - 0.02
@@ -96,12 +96,30 @@ export function OpenUnit({
   ]
   const z = d / 2
 
+  // Divider panels between side-by-side columns (left/right halves, freezer racks), one per band.
+  const dividers: [V3, V3][] = []
+  for (const kind of ['shelf', 'drawer'] as const) {
+    const band = slots.filter((s) => s.section.kind === kind)
+    const xs = [...new Set(band.map((s) => +(s.center[0] + s.size[0] / 2).toFixed(4)))].sort((a, b) => a - b).slice(0, -1)
+    if (!xs.length) continue
+    const top = Math.max(...band.map((s) => s.center[1] + s.size[1] / 2))
+    const bot = Math.min(...band.map((s) => s.center[1] - s.size[1] / 2))
+    for (const x of xs) dividers.push([[x + DIVIDER / 2, (top + bot) / 2, -WALL / 2], [DIVIDER, top - bot, d - WALL - 0.02]])
+  }
+
   return (
     <group>
       {panels.map(([pos, size], i) => (
         <mesh key={i} position={pos} onClick={(e) => onClick(e)} castShadow receiveShadow>
           <boxGeometry args={size} />
           <meshStandardMaterial color={i === 0 ? inside : color} roughness={0.85} />
+        </mesh>
+      ))}
+
+      {dividers.map(([pos, size], i) => (
+        <mesh key={'div' + i} position={pos} onClick={(e) => onClick(e)} receiveShadow>
+          <boxGeometry args={size} />
+          <meshStandardMaterial color={inside} roughness={0.85} />
         </mesh>
       ))}
 

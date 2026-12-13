@@ -70,6 +70,8 @@ export interface Section {
   kind: SectionKind
   index: number // 1 = top shelf / top drawer
   label: string
+  /** Side-by-side columns, 1 = leftmost as you face the unit (left/right halves, freezer racks). Missing = 1. */
+  column?: number
   version: number
 }
 

@@ -67,8 +67,9 @@ function Doors({ w, lo, hi, z, n, handleY, glass, shelfYs = [] }: {
 
 export function UnitFront({ type, w, h, d, slots }: { type: UnitType; w: number; h: number; d: number; slots: SlotLayout[] }) {
   const z = d / 2 + 0.004
-  const drawers = slots.filter((s) => s.section.kind === 'drawer')
-  const shelfYs = slots.filter((s) => s.section.kind === 'shelf').map((s) => s.center[1] - s.size[1] / 2 + 0.01)
+  const drawers = slots.filter((s) => s.section.kind === 'drawer' && !s.inner)
+  // One line per height: left and right columns share their shelf heights.
+  const shelfYs = [...new Set(slots.filter((s) => s.section.kind === 'shelf').map((s) => +(s.center[1] - s.size[1] / 2 + 0.01).toFixed(4)))]
   const drawerTop = drawers.length ? Math.max(...drawers.map((s) => s.center[1] + s.size[1] / 2)) : 0
   const lo = drawerTop + 0.02
   const hi = h - 0.02

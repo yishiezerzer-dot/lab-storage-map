@@ -52,12 +52,29 @@ export interface SlotLayout {
   section: Section
   center: Vec3 // local
   size: Vec3 // inner width, height, depth
+  /** A drawer behind the unit's doors (a freezer rack), not a drawer front on the outside. */
+  inner: boolean
 }
 
 /**
  * Where each shelf/drawer sits inside a unit. Shelves stack top to bottom by index; drawers sit
  * below the shelves (or fill the unit when it has no shelves). Fume hoods keep drawers in the base.
+ * Drawers listed before the shelves are racks behind the doors, above the shelves (a −80 freezer).
+ * Sections with a column split their band into side-by-side columns, each stacked on its own.
  */
+/** Gap between side-by-side columns (the divider panel). */
+export const DIVIDER = 0.02
+
+/** Sections grouped by column, left to right; each column keeps index order. */
+function columns(list: Section[]): Section[][] {
+  const by = new Map<number, Section[]>()
+  for (const s of list) {
+    const c = s.column ?? 1
+    by.set(c, [...(by.get(c) ?? []), s])
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1])
+}
+
 export function slotLayout(unit: Unit, sections: Section[]): SlotLayout[] {
   if (!isStorage(unit.type)) return []
   const mine = sections.filter((s) => s.unitId === unit.id).sort((a, b) => a.index - b.index)
@@ -65,23 +82,38 @@ export function slotLayout(unit: Unit, sections: Section[]): SlotLayout[] {
   const drawers = mine.filter((s) => s.kind === 'drawer')
   const w = unit.width - 2 * WALL
   const d = unit.depth - 2 * WALL
-  const top = unit.height - WALL
+  // A freezer with doors keeps its contents below the control panel.
+  const top = unit.type === 'freezer' && shelves.length ? unit.height - 0.42 : unit.height - WALL
   const bottom = WALL
 
+  const rows = Math.max(0, ...columns(drawers).map((c) => c.length))
+  const inner = drawers.length > 0 && shelves.length > 0 && drawers[0].index < shelves[0].index
+
+  const out: SlotLayout[] = []
+  const stack = (list: Section[], hi: number, lo: number) => {
+    const cols = columns(list)
+    const cw = w / cols.length
+    cols.forEach((col, ci) => {
+      const h = (hi - lo) / col.length
+      col.forEach((section, i) => {
+        const y = hi - h * (i + 0.5)
+        const isInner = inner && section.kind === 'drawer'
+        out.push({ section, center: [-w / 2 + cw * (ci + 0.5), y, 0], size: [cols.length > 1 ? cw - DIVIDER : cw, h, d], inner: isInner })
+      })
+    })
+  }
+  if (inner) {
+    // Racks of drawers on top, the shelves below them.
+    const split = top - Math.min((top - bottom) * 0.6, rows * 0.25)
+    stack(drawers, top, split)
+    stack(shelves, split, bottom)
+    return out
+  }
   let drawerTop = bottom
   if (drawers.length) {
     if (!shelves.length) drawerTop = top
     else if (unit.type === 'fume_hood') drawerTop = Math.min(FUME_HOOD_BASE, unit.height * 0.5)
-    else drawerTop = bottom + Math.min((top - bottom) * 0.45, drawers.length * 0.25)
-  }
-
-  const out: SlotLayout[] = []
-  const stack = (list: Section[], hi: number, lo: number) => {
-    const h = (hi - lo) / list.length
-    list.forEach((section, i) => {
-      const y = hi - h * (i + 0.5)
-      out.push({ section, center: [0, y, 0], size: [w, h, d] })
-    })
+    else drawerTop = bottom + Math.min((top - bottom) * 0.45, rows * 0.25)
   }
   if (shelves.length) stack(shelves, top, drawerTop)
   if (drawers.length) stack(drawers, drawerTop, bottom)

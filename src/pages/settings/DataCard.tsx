@@ -13,6 +13,7 @@ import { download } from '@/lib/download'
 import { downloadItemsXlsx } from '@/lib/exportItems'
 import { importOps, makeBackup, planImport, readBackup, restoreData, type Backup, type Cell, type ImportPlan } from '@/lib/importItems'
 import { placesOf, todayISO } from '@/lib/items'
+import { isLabsuit, labsuitRows } from '@/lib/labsuit'
 
 type Pending = { kind: 'items'; fileName: string; rows: Cell[][] } | { kind: 'restore'; fileName: string; backup: Backup; data: Snapshot; leftOut: number }
 
@@ -101,7 +102,20 @@ function ImportItemsDialog({ pending, onClose }: { pending: Extract<Pending, { k
   const db = useStore((s) => s.db)
   const [kind, setKind] = useState<ItemKind>('reagent')
   const [progress, setProgress] = useState<number | null>(null)
-  const plan: ImportPlan = useMemo(() => planImport(pending.rows, db, kind), [pending.rows, db, kind])
+  // A LabSuit export is read through its own column and location mapping first.
+  const labsuit = useMemo(() => (isLabsuit(pending.rows) ? labsuitRows(pending.rows, db) : null), [pending.rows, db])
+  const plan: ImportPlan = useMemo(() => planImport(labsuit?.rows ?? pending.rows, db, kind), [labsuit, pending.rows, db, kind])
+  // Where the new items go, per cabinet, so the result can be checked before saving.
+  const where = useMemo(() => {
+    const places = placesOf(db)
+    const n = new Map<string, number>()
+    for (const c of plan.creates) {
+      const unit = c.sectionId ? places.get(c.sectionId)?.unit.name : undefined
+      const k = unit ?? 'No location yet'
+      n.set(k, (n.get(k) ?? 0) + 1)
+    }
+    return [...n].sort((a, b) => b[1] - a[1])
+  }, [plan, db])
   const count = plan.creates.length + plan.updates.length
 
   const run = async () => {
@@ -128,6 +142,12 @@ function ImportItemsDialog({ pending, onClose }: { pending: Extract<Pending, { k
           <DialogDescription>Nothing is saved until you press Import.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-sm">
+          {labsuit && (
+            <p className="text-xs text-muted-foreground">
+              LabSuit export: rows are matched to items by their serial number (in Code), and locations follow the lab's LabSuit mapping. Prices and owners are
+              left out. Items already in the app keep their shelf.
+            </p>
+          )}
           <ul className="grid gap-1">
             <li>
               <span className="font-medium tabular">{plan.creates.length}</span> new item{plan.creates.length === 1 ? '' : 's'}
@@ -153,6 +173,24 @@ function ImportItemsDialog({ pending, onClose }: { pending: Extract<Pending, { k
               </SelectContent>
             </Select>
           </label>
+          {where.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-md bg-muted p-2.5 text-xs">
+              <p className="mb-1 font-medium">Where the new items go:</p>
+              <ul className="grid gap-0.5">
+                {where.map(([unit, n]) => (
+                  <li key={unit} className="flex justify-between gap-3">
+                    <span>{unit}</span>
+                    <span className="tabular">{n}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {labsuit && labsuit.unknownPlaces.length > 0 && (
+            <p className="rounded-md bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+              No place on the map for: {labsuit.unknownPlaces.join('; ')}. Those rows come in without a location.
+            </p>
+          )}
           {plan.warnings.length > 0 && (
             <div className="max-h-40 overflow-y-auto rounded-md bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
               <p className="mb-1 font-medium">Imported with a note:</p>

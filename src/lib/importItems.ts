@@ -94,6 +94,8 @@ export function planImport(rows: Cell[][], db: Snapshot, kind: ItemKind): Import
 
   const byPath = new Map([...placesOf(db)].map(([id, p]) => [normalize(p.path), id]))
   const existing = new Map(db.items.map((i) => [i.id, i]))
+  const codes = new Map<string, Item[]>()
+  for (const i of db.items) if (i.code) codes.set(normalize(i.code), [...(codes.get(normalize(i.code)) ?? []), i])
 
   rows.slice(headerIndex + 1).forEach((r, k) => {
     const row = headerIndex + k + 2
@@ -142,7 +144,11 @@ export function planImport(rows: Cell[][], db: Snapshot, kind: ItemKind): Import
     }
 
     const id = text(get('id') ?? null)
-    const cur = id ? existing.get(id) : undefined
+    // No ID: a code that matches exactly one item (a LabSuit serial, a bottle label) updates that item, and leaves
+    // where it stands alone, since it may have been put on its real shelf since the last import.
+    const byCode = !id && rec.code ? codes.get(normalize(rec.code)) : undefined
+    if (byCode && byCode.length === 1) delete rec.sectionId
+    const cur = id ? existing.get(id) : byCode?.length === 1 ? byCode[0] : undefined
     if (cur) {
       const changes: Partial<Item> = {}
       for (const [k, v] of Object.entries(rec) as [keyof Item, unknown][]) {

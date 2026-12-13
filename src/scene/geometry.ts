@@ -5,20 +5,6 @@ export type Vec3 = [number, number, number]
 export const WALL = 0.03 // carcass panel thickness (m)
 const FUME_HOOD_BASE = 0.9 // solvent cabinet under the sash
 
-export const TYPE_COLOR: Record<UnitType, string> = {
-  cabinet: '#e9ecef',
-  wall_cabinet: '#eef0f2',
-  fridge: '#d6e8f7',
-  freezer: '#bcd7f0',
-  fume_hood: '#e2e5e9',
-  drawer_unit: '#dde2e7',
-  glovebox: '#d7e9e1',
-  bench: '#9aa3ad',
-  instrument: '#c9ced6',
-  wall: '#c3cad3',
-  other: '#cfd4da',
-}
-
 export const TYPE_LABEL: Record<UnitType, string> = {
   cabinet: 'Cabinet',
   wall_cabinet: 'Wall cabinet',
@@ -164,3 +150,12 @@ export function outlineWalls(rects: Rect[]): [number, number, number, number][] 
 }
 
 export const snap = (v: number, step = 0.1) => Math.round(v / step) * step
+
+/** What a unit covers on the floor, seen from above (world, axis-aligned; rotations are 90° steps). */
+export function unitFootprint(unit: Unit, room: Room): Rect {
+  const [cx, , cz] = unitBase(unit, room)
+  const turned = unit.rotation % 180 !== 0
+  const w = turned ? unit.depth : unit.width
+  const d = turned ? unit.width : unit.depth
+  return { x: cx - w / 2, z: cz - d / 2, w, d }
+}

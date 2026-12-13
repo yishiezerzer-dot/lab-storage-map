@@ -6,18 +6,19 @@ import type { Op } from '@/data/ops'
 import { useStore } from '@/data/store'
 import type { Room as RoomT } from '@/data/types'
 import { outlineWalls, roomRect, snap, type Rect } from './geometry'
+import { WALL_COLOR, WALL_TOP } from './style'
 
-const WALL_H = 0.45
+const WALL_H = 0.32
 const WALL_T = 0.08
 const MIN = 0.5
-const HANDLE = '#2563eb'
+const HANDLE = '#1f7b87'
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const r2 = (v: number) => +v.toFixed(2)
 
 type Grip = 'move' | 'w' | 'e' | 'n' | 's'
 
 /** A room: its own rectangle plus any extra pieces, walled along their joint outline. */
-export function Room({ room, pieces }: { room: RoomT; pieces: RoomT[] }) {
+export function Room({ room, pieces, tint }: { room: RoomT; pieces: RoomT[]; tint: string }) {
   const editing = useStore((s) => s.editMode && s.roomTool)
   const [preview, setPreview] = useState<{ id: string; rect: Rect } | null>(null)
   const parts = [room, ...pieces]
@@ -56,15 +57,26 @@ export function Room({ room, pieces }: { room: RoomT; pieces: RoomT[] }) {
       {rects.map((r, i) => (
         <mesh key={parts[i].id} position={[r.x + r.w / 2, -0.01, r.z + r.d / 2]} receiveShadow>
           <boxGeometry args={[r.w, 0.02, r.d]} />
-          <meshStandardMaterial color={room.color} />
+          <meshStandardMaterial color={tint} roughness={0.95} />
         </mesh>
       ))}
-      {outlineWalls(rects).map(([x1, z1, x2, z2], i) => (
-        <mesh key={i} position={[(x1 + x2) / 2, WALL_H / 2, (z1 + z2) / 2]}>
-          <boxGeometry args={[Math.abs(x2 - x1) + WALL_T, WALL_H, Math.abs(z2 - z1) + WALL_T]} />
-          <meshStandardMaterial color="#c3cad3" />
-        </mesh>
-      ))}
+      {outlineWalls(rects).map(([x1, z1, x2, z2], i) => {
+        const sx = Math.abs(x2 - x1) + WALL_T
+        const sz = Math.abs(z2 - z1) + WALL_T
+        return (
+          <group key={i} position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]}>
+            <mesh position={[0, WALL_H / 2, 0]} castShadow receiveShadow>
+              <boxGeometry args={[sx, WALL_H, sz]} />
+              <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
+            </mesh>
+            {/* Darker cap, as on a cut-away architectural model */}
+            <mesh position={[0, WALL_H + 0.006, 0]}>
+              <boxGeometry args={[sx, 0.012, sz]} />
+              <meshStandardMaterial color={WALL_TOP} roughness={0.9} />
+            </mesh>
+          </group>
+        )
+      })}
       {editing &&
         parts.map((p, i) => (
           <Handles

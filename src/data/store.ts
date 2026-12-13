@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, emptySnapshot, type ActivityEntry, type LabSettings, 
 
 export type Status = 'loading' | 'online' | 'offline' | 'error'
 export type Toast = { text: string; tone: 'info' | 'error' } | null
-export type FocusRequest = { kind: 'unit' | 'section' | 'overview'; id?: string; nonce: number }
+export type FocusRequest = { kind: 'unit' | 'section' | 'room' | 'overview'; id?: string; nonce: number }
 
 interface State {
   db: Snapshot
@@ -25,6 +25,8 @@ interface State {
   selectedUnitId: string | null
   selectedSectionId: string | null
   hoveredUnitId: string | null
+  /** An item drawn on an open shelf that the pointer is over: its name shows beside it. */
+  hoveredItem: { id: string; name: string; pos: [number, number, number] } | null
   editMode: boolean
   /** Edit mode sub-tool: room shapes (handles shown, cabinets not clickable). */
   roomTool: boolean
@@ -76,6 +78,7 @@ export const useStore = create<State>()((set, get) => ({
   selectedUnitId: null,
   selectedSectionId: null,
   hoveredUnitId: null,
+  hoveredItem: null,
   editMode: false,
   roomTool: false,
   focus: null,

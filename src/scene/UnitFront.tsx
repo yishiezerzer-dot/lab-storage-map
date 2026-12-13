@@ -109,7 +109,7 @@ export function UnitFront({ type, w, h, d, slots }: { type: UnitType; w: number;
       const base = Math.max(lo, 0.85)
       return (
         <group>
-          <Bar at={[0, (top + hi) / 2, z]} size={[w - 0.04, hi - top, 0.006]} color={BAND} />
+          <Bar at={[0, (top + hi) / 2, z]} size={[w - 0.04, hi - top, 0.006]} color="#f2c879" />
           <Glass at={[0, (base + top) / 2, z]} w={w - 0.12} h={top - base - 0.04} />
           <Bar at={[0, base + (top - base) * 0.45, z + 0.012]} size={[w - 0.3, 0.02, 0.02]} />
         </group>

@@ -1,17 +1,16 @@
-import { Edges } from '@react-three/drei'
+import { RoundedBox } from '@react-three/drei'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
-import { useRef, useState } from 'react'
+import { Select } from '@react-three/postprocessing'
+import { useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { CameraControls } from '@react-three/drei'
 import { useStore } from '@/data/store'
-import type { Room, Section, Unit } from '@/data/types'
-import { isStorage, slotLayout, snap, TYPE_COLOR, unitElevation, WALL } from './geometry'
+import type { Item, Room, Section, Unit } from '@/data/types'
+import { isStorage, slotLayout, snap, unitElevation, unitFootprint } from './geometry'
+import { isShelfItem, OpenUnit, ShelfItems } from './OpenUnit'
+import { CRIMSON, damp, intro, INTRO_RISE, reducedMotion, TYPE_COLOR } from './style'
 import { DrawerHandle, UnitFront } from './UnitFront'
 
-// Lab colours: teal for the selected unit, crimson for the shelf a search or click points at.
-const ACCENT = '#1f7b87'
-const SHELF_ACCENT = '#da1e48'
-const EDGE = '#8a94a0'
 const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const noRaycast = () => null // swapped back for THREE.Mesh.prototype.raycast (undefined would not restore it)
 /** Resize/move grips are drawn on top of everything, so they must also win clicks over nearer units. */
@@ -19,18 +18,38 @@ const onGrip = (e: ThreeEvent<PointerEvent | MouseEvent>) => e.intersections.som
 /** 10 cm steps; hold Alt for free placement. */
 const step = (e: ThreeEvent<PointerEvent>, v: number) => (e.nativeEvent.altKey ? v : snap(v))
 
-export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; sections: Section[] }) {
+/** Where the camera is looking when a unit is opened: other units in the way fade out. */
+export const focusTarget = {
+  point: null as THREE.Vector3 | null,
+  unitId: null as string | null,
+  /** Points spread over the opened unit's front: anything hiding one of them fades. */
+  sights: [] as THREE.Vector3[],
+}
+const LIFT = 0.035
+const FADED = 0.16
+
+const ray = new THREE.Ray()
+const box = new THREE.Box3()
+const hitPoint = new THREE.Vector3()
+
+export function StorageUnit({ unit, room, sections, introDelay }: { unit: Unit; room: Room; sections: Section[]; introDelay: number }) {
   const selected = useStore((s) => s.selectedUnitId === unit.id)
   const hovered = useStore((s) => s.hoveredUnitId === unit.id)
   const selectedSectionId = useStore((s) => (s.selectedUnitId === unit.id ? s.selectedSectionId : null))
   const editMode = useStore((s) => s.editMode && !s.roomTool)
   const roomTool = useStore((s) => s.editMode && s.roomTool)
+  const allItems = useStore((s) => s.db.items)
   const { select, setHover, mutate } = useStore.getState()
   const controls = useThree((s) => s.controls) as unknown as CameraControls | null
+  const invalidate = useThree((s) => s.invalidate)
 
   const storage = isStorage(unit.type)
   const interactive = (storage || editMode) && !roomTool
   const open = selected && storage && !editMode
+  // The opened view stays mounted while its doors close again.
+  const [shown, setShown] = useState(open)
+  if (open && !shown) setShown(true)
+
   // While dragging or resizing, the unit is drawn from this preview until the change is saved.
   const [live, setLive] = useState<Unit | null>(null)
   const u = live ?? unit
@@ -71,26 +90,105 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
 
   const onClick = (e: ThreeEvent<MouseEvent>, sectionId: string | null = null) => {
     if (!interactive || e.delta > 4 || onGrip(e)) return
+    if (!editMode && e.intersections.some((i) => isShelfItem(i.object))) return // the bottle opens its own page
     e.stopPropagation()
     select(unit.id, sectionId, !editMode)
   }
 
-  const edgeColor = selected ? ACCENT : hovered ? '#3fa3b0' : EDGE
   const color = TYPE_COLOR[unit.type]
   const slots = slotLayout(u, sections)
+  const sectionIds = useMemo(() => new Set(slots.map((s) => s.section.id)), [slots])
+  const items = useMemo(() => (shown ? allItems.filter((i) => sectionIds.has(i.sectionId)) : []), [shown, allItems, sectionIds])
 
   const commitResize = async (next: Unit) => {
     await mutate({ type: 'upsert', entity: 'units', record: next })
     setLive(null)
   }
 
+  // ---- Motion: intro rise, hover lift, fading out of the way of an opened unit -------------------
+  const inner = useRef<THREE.Group>(null)
+  const state = useRef({ lift: 0, fade: 1, risen: false })
+  const latest = useRef({ hovered, open, editMode, selected })
+  latest.current = { hovered, open, editMode, selected }
+  const footprint = unitFootprint(u, room)
+  const elevation = unitElevation(u)
+
+  useFrame(({ camera }, dt) => {
+    const g = inner.current
+    if (!g) return
+    const st = state.current
+    const now = latest.current
+    let busy = false
+
+    // Intro: rise out of the floor, staggered from the entrance inwards.
+    let rise = 1
+    if (intro.start && !st.risen) {
+      const t = (performance.now() / 1000 - intro.start - introDelay) / INTRO_RISE
+      const k = Math.min(1, Math.max(0, t))
+      rise = 1 - Math.pow(1 - k, 3)
+      if (k >= 1) st.risen = true
+      else busy = true
+    }
+
+    // Hover: lift a little off the floor.
+    const liftTo = now.hovered && !now.open && !now.editMode ? LIFT : 0
+    st.lift = reducedMotion() ? liftTo : damp(st.lift, liftTo, 16, dt)
+    if (Math.abs(st.lift - liftTo) > 1e-4) busy = true
+    else st.lift = liftTo
+
+    // See-through: fade while standing between the camera and the opened unit.
+    let fadeTo = 1
+    if (focusTarget.unitId && !now.selected) {
+      box.min.set(footprint.x, elevation, footprint.z)
+      box.max.set(footprint.x + footprint.w, elevation + h, footprint.z + footprint.d)
+      for (const p of focusTarget.sights) {
+        ray.origin.copy(camera.position)
+        ray.direction.copy(p).sub(camera.position)
+        const dist = ray.direction.length()
+        ray.direction.normalize()
+        if (ray.intersectBox(box, hitPoint) && hitPoint.distanceTo(camera.position) < dist - 0.15) {
+          fadeTo = FADED
+          break
+        }
+      }
+    }
+    if (Math.abs(st.fade - fadeTo) > 0.004) {
+      st.fade = reducedMotion() ? fadeTo : damp(st.fade, fadeTo, 10, dt)
+      if (Math.abs(st.fade - fadeTo) <= 0.004) st.fade = fadeTo
+      applyFade(g, st.fade)
+      busy = true
+    }
+
+    g.position.y = st.lift
+    g.scale.y = Math.max(0.001, rise)
+    if (busy) invalidate()
+  })
+
+  const body = (
+    <RoundedBox
+      args={[w, h, d]}
+      radius={Math.min(0.014, w / 4, d / 4, h / 4)}
+      smoothness={2}
+      bevelSegments={2}
+      position={[0, h / 2, 0]}
+      onClick={(e) => onClick(e)}
+      raycast={shown ? noRaycast : THREE.Mesh.prototype.raycast}
+      visible={!shown}
+      castShadow
+      receiveShadow
+    >
+      <meshStandardMaterial color={color} roughness={0.85} />
+    </RoundedBox>
+  )
+
   return (
     <group
-      position={[room.x + lx, unitElevation(u), room.z + lz]}
+      position={[room.x + lx, elevation, room.z + lz]}
       rotation-y={(unit.rotation * Math.PI) / 180}
       onPointerOver={(e) => {
         if (!interactive || onGrip(e)) return
-        e.stopPropagation()
+        // Let the pointer reach a bottle on an open shelf (behind the shelf's click target).
+        if (!e.intersections.some((i) => isShelfItem(i.object))) e.stopPropagation()
         setHover(unit.id)
         document.body.style.cursor = editMode ? 'grab' : 'pointer'
       }}
@@ -102,57 +200,46 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
     >
-      {unit.type === 'bench' ? (
-        <mesh position={[0, h - 0.02, 0]} onClick={(e) => onClick(e)}>
-          <boxGeometry args={[w, 0.04, d]} />
-          <meshStandardMaterial color={selected ? '#7c8794' : color} />
-          <Edges color={edgeColor} />
-        </mesh>
-      ) : (
-        <>
-          {/* Outline + click target for the whole unit. */}
-          <mesh position={[0, h / 2, 0]} onClick={(e) => onClick(e)} raycast={open ? noRaycast : THREE.Mesh.prototype.raycast}>
-            <boxGeometry args={[w, h, d]} />
-            <meshStandardMaterial color={color} transparent opacity={open ? 0 : 1} depthWrite={!open} />
-            <Edges color={edgeColor} lineWidth={selected ? 2 : 1} />
-          </mesh>
-          {!open && storage && <UnitFront type={u.type} w={w} h={h} d={d} slots={slots} />}
-          {open && <OpenCarcass w={w} h={h} d={d} color={color} onClick={(e) => onClick(e)} />}
-        </>
-      )}
+      <group ref={inner}>
+        <Select enabled={(hovered && !open) || (selected && editMode)}>
+          {unit.type === 'bench' ? (
+            <Bench w={w} h={h} d={d} color={color} onClick={(e) => onClick(e)} />
+          ) : (
+            body
+          )}
+        </Select>
+        {!shown && storage && <UnitFront type={u.type} w={w} h={h} d={d} slots={slots} />}
+        {shown && (
+          <OpenUnit
+            type={u.type}
+            w={w}
+            h={h}
+            d={d}
+            color={color}
+            slots={slots}
+            open={open}
+            activeSectionId={selectedSectionId}
+            items={items}
+            onClick={onClick}
+            onClosed={() => setShown(false)}
+          />
+        )}
 
-      {storage &&
-        slots.map(({ section, center, size }) => {
-          const active = section.id === selectedSectionId
-          const [sw, sh, sd] = size
-          if (section.kind === 'drawer') {
-            return (
-              <group key={section.id} position={[0, center[1], d / 2 + 0.012]}>
-                <mesh onClick={(e) => onClick(e, section.id)}>
-                  <boxGeometry args={[sw - 0.02, sh - 0.025, 0.02]} />
-                  <meshStandardMaterial color={active ? SHELF_ACCENT : '#f8f9fa'} />
-                  <Edges color={active ? SHELF_ACCENT : '#a3acb6'} />
-                </mesh>
-                <DrawerHandle w={sw} h={sh} />
-              </group>
-            )
-          }
-          if (!open) return null
-          return (
-            <group key={section.id} position={center}>
-              {/* Shelf board at the bottom of the slot */}
-              <mesh position={[0, -sh / 2 + 0.01, 0]}>
-                <boxGeometry args={[sw, 0.02, sd]} />
-                <meshStandardMaterial color="#cfd5dc" />
-              </mesh>
-              {/* Clickable volume of the shelf, tinted when selected */}
-              <mesh onClick={(e) => onClick(e, section.id)}>
-                <boxGeometry args={[sw - 0.01, sh - 0.03, sd]} />
-                <meshStandardMaterial color={active ? SHELF_ACCENT : ACCENT} transparent opacity={active ? 0.28 : 0.04} depthWrite={false} />
-              </mesh>
-            </group>
-          )
-        })}
+        {storage &&
+          slots
+            .filter((s) => s.section.kind === 'drawer')
+            .map(({ section, center, size }) => (
+              <Drawer
+                key={section.id}
+                at={[0, center[1], d / 2]}
+                size={size}
+                active={section.id === selectedSectionId}
+                out={open && section.id === selectedSectionId}
+                items={open && section.id === selectedSectionId ? items.filter((i) => i.sectionId === section.id) : []}
+                onClick={(e) => onClick(e, section.id)}
+              />
+            ))}
+      </group>
 
       {selected && editMode && (
         <UnitHandles key={unit.id + unit.version} unit={unit} shown={u} onPreview={setLive} onCommit={commitResize} onCancel={() => setLive(null)} />
@@ -161,8 +248,106 @@ export function StorageUnit({ unit, room, sections }: { unit: Unit; room: Room; 
   )
 }
 
+/** Fade every material under `g` to `k` of its own opacity (glass keeps its own transparency). */
+function applyFade(g: THREE.Object3D, k: number) {
+  g.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined
+    if (!m || Array.isArray(m)) return
+    const ud = m.userData as { baseOpacity?: number; baseTransparent?: boolean }
+    if (ud.baseOpacity === undefined) {
+      ud.baseOpacity = m.opacity
+      ud.baseTransparent = m.transparent
+    }
+    const faded = k < 0.999
+    m.opacity = ud.baseOpacity * k
+    if (m.transparent !== (faded || !!ud.baseTransparent)) {
+      m.transparent = faded || !!ud.baseTransparent
+      m.needsUpdate = true
+    }
+    m.depthWrite = !faded && !ud.baseTransparent
+  })
+}
+
+/** A bench: worktop on two end panels, so it stands on the floor rather than floating. */
+function Bench({ w, h, d, color, onClick }: { w: number; h: number; d: number; color: string; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
+  const leg = new THREE.Color(color).multiplyScalar(0.86).getStyle()
+  return (
+    <group>
+      <RoundedBox args={[w, 0.04, d]} radius={0.01} smoothness={2} bevelSegments={2} position={[0, h - 0.02, 0]} onClick={onClick} castShadow receiveShadow>
+        <meshStandardMaterial color={color} roughness={0.7} />
+      </RoundedBox>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * (w / 2 - 0.04), (h - 0.04) / 2, 0]} onClick={onClick} castShadow>
+          <boxGeometry args={[0.04, h - 0.04, Math.max(0.05, d - 0.1)]} />
+          <meshStandardMaterial color={leg} roughness={0.8} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** A drawer front; the chosen one glows, and slides out (with its tray) while the unit is open. */
+function Drawer({ at, size, active, out, items, onClick }: {
+  at: [number, number, number]
+  size: [number, number, number]
+  active: boolean
+  out: boolean
+  items: Item[]
+  onClick: (e: ThreeEvent<MouseEvent>) => void
+}) {
+  const [sw, sh, sd] = size
+  const ref = useRef<THREE.Group>(null)
+  const pos = useRef(0)
+  const invalidate = useThree((s) => s.invalidate)
+  const travel = sd * 0.6
+  useFrame((_, dt) => {
+    const to = out ? travel : 0
+    const v = reducedMotion() ? to : damp(pos.current, to, 9, dt)
+    pos.current = Math.abs(v - to) < 1e-4 ? to : v
+    if (ref.current) ref.current.position.z = pos.current
+    if (pos.current !== to) invalidate()
+  })
+  return (
+    <group position={at}>
+      <group ref={ref}>
+        <mesh position={[0, 0, 0.012]} onClick={onClick}>
+          <boxGeometry args={[sw - 0.02, sh - 0.025, 0.02]} />
+          <meshStandardMaterial
+            color={active ? '#f8dbe1' : '#f8f7f4'}
+            emissive={active ? CRIMSON : '#000000'}
+            emissiveIntensity={active ? 0.16 : 0}
+            roughness={0.8}
+          />
+        </mesh>
+        <group position={[0, 0, 0.012]}>
+          <DrawerHandle w={sw} h={sh} />
+        </group>
+        {/* Tray behind the front, seen once it slides out */}
+        {(out || pos.current > 0) && (
+          <group position={[0, -sh / 2 + 0.02, -sd / 2]}>
+            <mesh position={[0, 0, 0]}>
+              <boxGeometry args={[sw - 0.05, 0.012, sd - 0.02]} />
+              <meshStandardMaterial color="#e4dfd6" roughness={0.85} />
+            </mesh>
+            {[-1, 1].map((s) => (
+              <mesh key={s} position={[s * (sw / 2 - 0.03), sh * 0.3, 0]}>
+                <boxGeometry args={[0.012, sh * 0.6, sd - 0.02]} />
+                <meshStandardMaterial color="#e4dfd6" roughness={0.85} />
+              </mesh>
+            ))}
+            {/* What is in it, on the tray floor and back from the front panel (ShelfItems expects the slot centre) */}
+            <group position={[0, sh / 2 - 0.01, -sd * 0.22]}>
+              <ShelfItems items={items} sw={sw - 0.06} sh={sh} sd={sd - 0.04} />
+            </group>
+          </group>
+        )}
+      </group>
+    </group>
+  )
+}
+
 type Grip = 'move' | 'left' | 'right' | 'front' | 'back' | 'height'
-const HANDLE = '#2563eb'
+const HANDLE = '#1f7b87'
 const r2 = (v: number) => +v.toFixed(2)
 const MIN_SIZE = 0.05
 
@@ -315,23 +500,3 @@ function UnitHandles({
   )
 }
 
-/** Back, sides, top and bottom: the unit with its front taken off so the shelves show. */
-function OpenCarcass({ w, h, d, color, onClick }: { w: number; h: number; d: number; color: string; onClick: (e: ThreeEvent<MouseEvent>) => void }) {
-  const panels: [[number, number, number], [number, number, number]][] = [
-    [[0, h / 2, -d / 2 + WALL / 2], [w, h, WALL]],
-    [[-w / 2 + WALL / 2, h / 2, 0], [WALL, h, d]],
-    [[w / 2 - WALL / 2, h / 2, 0], [WALL, h, d]],
-    [[0, h - WALL / 2, 0], [w, WALL, d]],
-    [[0, WALL / 2, 0], [w, WALL, d]],
-  ]
-  return (
-    <>
-      {panels.map(([pos, size], i) => (
-        <mesh key={i} position={pos} onClick={onClick}>
-          <boxGeometry args={size} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      ))}
-    </>
-  )
-}

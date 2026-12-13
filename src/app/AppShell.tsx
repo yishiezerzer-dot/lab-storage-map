@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { ConfirmHost } from '@/ui/confirm'
 import { TourHost } from '@/pages/help/tour'
 import { WelcomeDialog } from '@/pages/help/welcome'
+import { ReportHost } from '@/pages/reports/ReportDialog'
 import { CommandPalette } from './CommandPalette'
 import { Logo } from './Logo'
 import { SignInDialog } from './SignInDialog'
@@ -83,6 +84,7 @@ export function AppShell() {
       <WelcomeDialog />
       <TourHost />
       <ConfirmHost />
+      <ReportHost />
     </div>
   )
 }

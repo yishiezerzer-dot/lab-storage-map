@@ -24,8 +24,8 @@ import { commitWith, sortActivity, type Feed } from './backend'
 import { fromDocs, type DocData, type Docs } from './bundles'
 import { OpError, type Op } from './ops'
 import { BUILTIN_CATEGORIES } from '@/lib/categories'
-import { memberChangeProblem, normalizeEmail, photoProblem, settingsProblem, type Member, type Role, type Session } from './permissions'
-import { DEFAULT_SETTINGS, type ActivityEntry, type LabSettings, type Photo, type Snapshot } from './types'
+import { memberChangeProblem, normalizeEmail, photoProblem, reportProblem, settingsProblem, type Member, type Role, type Session } from './permissions'
+import { DEFAULT_SETTINGS, type ActivityEntry, type LabSettings, type Photo, type Report, type Snapshot } from './types'
 
 export const app = initializeApp(FIREBASE_CONFIG!)
 // Local copy in IndexedDB: a reload reads only what changed, and the lab stays readable offline.
@@ -217,4 +217,32 @@ export async function deletePhoto(id: string, by: Session, role: Role | null) {
 export async function olderActivity(before: string, count: number) {
   const snap = await getDocs(query(collection(db, 'activity'), orderBy('at', 'desc'), startAfter(before), limit(count)))
   return snap.docs.map((d) => ({ ...(d.data() as Omit<ActivityEntry, 'id'>), id: d.id }))
+}
+
+// ---- Problem reports (members only) ----
+
+let latestReports = new Map<string, Report>()
+
+export function watchReports(onReports: (reports: Report[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    collection(db, 'reports'),
+    (snap) => {
+      latestReports = new Map(snap.docs.map((d) => [d.id, { ...(d.data() as Report), id: d.id }]))
+      onReports([...latestReports.values()])
+    },
+    onError,
+  )
+}
+
+export async function saveReport(report: Report, by: Session, role: Role | null) {
+  const problem = reportProblem(role, by.uid, latestReports.get(report.id) ?? null, report)
+  if (problem) throw new OpError('not_allowed', problem)
+  const { id, ...data } = report
+  await setDoc(doc(db, 'reports', id), data)
+}
+
+export async function deleteReport(id: string, by: Session, role: Role | null) {
+  const problem = reportProblem(role, by.uid, latestReports.get(id) ?? null, null)
+  if (problem) throw new OpError('not_allowed', problem)
+  await deleteDoc(doc(db, 'reports', id))
 }

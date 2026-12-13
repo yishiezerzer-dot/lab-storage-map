@@ -5,6 +5,7 @@ rules_version = '2';
 //
 //   anyone with the link   reads the layout, lab items, reorder list and change feed
 //   signed-in member       changes those; reads and writes only their own private items
+//   signed-in member       also files problem reports and sees everyone's reports
 //   admin                  also reads and manages the members list and the settings
 //
 // The members list is members/{email} with role 'admin' or 'member'. The first admin is added by
@@ -85,6 +86,25 @@ service cloud.firestore {
       allow create: if isMember() && photoShape() && photoMine(request.resource.data);
       allow update: if isMember() && photoShape() && photoMine(resource.data) && photoMine(request.resource.data);
       allow delete: if isMember() && photoMine(resource.data);
+    }
+
+    // Problem reports: members only. Filed in your own name; anyone in the lab moves them along
+    // (in progress, fixed); only the reporter or an admin deletes one.
+    function reportShape() {
+      let d = request.resource.data;
+      return onlyKeys(['kind', 'urgency', 'status', 'text', 'roomId', 'unitId', 'sectionId', 'spot', 'itemId', 'photo',
+          'page', 'device', 'reportedBy', 'reportedByUid', 'reportedAt', 'takenBy', 'takenAt', 'fixedBy', 'fixedAt', 'fixNote', 'updatedAt'])
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+        && d.photo is string && d.photo.size() <= 300000
+        && d.status in ['open', 'working', 'fixed'];
+    }
+    match /reports/{reportId} {
+      allow read: if isMember();
+      allow create: if isMember() && reportShape() && request.resource.data.reportedByUid == request.auth.uid;
+      allow update: if isMember() && reportShape()
+        && request.resource.data.reportedByUid == resource.data.reportedByUid
+        && request.resource.data.reportedAt == resource.data.reportedAt;
+      allow delete: if isAdmin() || (isMember() && resource.data.reportedByUid == request.auth.uid);
     }
 
     // The members list: admins see and change it; everyone may look up their own entry (their role).

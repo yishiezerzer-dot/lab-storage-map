@@ -5,6 +5,7 @@ import {
   House,
   LifeBuoy,
   Map,
+  Megaphone,
   ScanSearch,
   Settings,
   ShoppingCart,
@@ -33,6 +34,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/search', label: 'Structure search', icon: ScanSearch },
       { to: '/reorder', label: 'Reorder list', icon: ShoppingCart },
+      { to: '/reports', label: 'Reports', icon: Megaphone },
       { to: '/activity', label: 'Activity', icon: Activity },
       { to: '/projects', label: 'Projects & tags', icon: Tags },
     ],

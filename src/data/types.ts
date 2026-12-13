@@ -258,3 +258,39 @@ export interface Photo {
   private: boolean
   owner: string
 }
+
+export type ReportKind = 'equipment' | 'safety' | 'missing' | 'misplaced' | 'cleaning' | 'app' | 'other'
+export type ReportUrgency = 'later' | 'soon' | 'urgent'
+export type ReportStatus = 'open' | 'working' | 'fixed'
+
+/** A problem a lab member reported: where it is, what is wrong, and how it was fixed. Members only. */
+export interface Report {
+  id: string
+  kind: ReportKind
+  urgency: ReportUrgency
+  status: ReportStatus
+  /** What is wrong, in the reporter's words. */
+  text: string
+  /** Where: a room, optionally a cabinet/bench in it, optionally a shelf or drawer of that. */
+  roomId: string
+  unitId: string
+  sectionId: string
+  /** "Where exactly", e.g. "left corner, behind the balance". */
+  spot: string
+  /** The chemical or product it is about, if any. */
+  itemId: string
+  /** A small JPEG (data URL), or ''. */
+  photo: string
+  /** App problems: the page it happened on and the browser/device. */
+  page: string
+  device: string
+  reportedBy: string
+  reportedByUid: string
+  reportedAt: string
+  takenBy: string
+  takenAt: string
+  fixedBy: string
+  fixedAt: string
+  fixNote: string
+  updatedAt: string
+}

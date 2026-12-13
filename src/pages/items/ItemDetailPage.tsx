@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { format } from 'date-fns'
-import { ExternalLink, Lock, LockOpen, MapPin, Minus, MoreHorizontal, Pencil, ShoppingCart, Trash2, TriangleAlert, Users } from 'lucide-react'
+import { ExternalLink, Lock, LockOpen, MapPin, Minus, Megaphone, MoreHorizontal, Pencil, ShoppingCart, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/app/PageHeader'
 import { View3DButton } from '@/components/chem/Molecule3DDialog'
@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { confirmAction } from '@/ui/confirm'
 import { toNum } from '@/ui/fields'
 import { ReorderDialog } from '../reorder/ReorderDialog'
+import { startReport } from '../reports/ReportDialog'
 import { NotFound } from './ItemFormPage'
 import { ItemBadges } from './parts'
 
@@ -101,6 +102,9 @@ function ItemDetail({ item }: { item: Item }) {
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuItem onSelect={() => setReordering(true)}>
                   <ShoppingCart /> Add to the reorder list
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => startReport({ itemId: item.id })}>
+                  <Megaphone /> Report a problem
                 </DropdownMenuItem>
                 {(isOwner || (!!user && !item.owner)) &&
                   (item.private ? (

@@ -1,4 +1,4 @@
-import { ChevronRight, Plus, X } from 'lucide-react'
+import { ChevronRight, Megaphone, Plus, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,9 @@ import { isStorage, TYPE_LABEL } from '@/scene/geometry'
 import { KIND_LABEL, todayISO } from '@/lib/items'
 import { unitFor } from '@/lib/units'
 import { ItemBadges } from '@/pages/items/parts'
+import { isOpen, sortReports } from '@/lib/reports'
+import { startReport } from '@/pages/reports/ReportDialog'
+import { ReportCard } from '@/pages/reports/ReportsPage'
 import { SectionsEditor, UnitForm } from './UnitForm'
 
 export function UnitPanel() {
@@ -17,12 +20,15 @@ export function UnitPanel() {
   const sectionId = useStore((s) => s.selectedSectionId)
   const editMode = useStore((s) => s.editMode)
   const signedIn = useStore((s) => !!s.user)
+  const reports = useStore((s) => s.reports)
 
   const unit = db.units.find((u) => u.id === unitId)
   if (!unit) return null
   const room = db.rooms.find((r) => r.id === unit.roomId)
   const sections = db.sections.filter((s) => s.unitId === unit.id).sort((a, b) => a.index - b.index)
   const storage = isStorage(unit.type)
+  const unitSections = new Set(sections.map((s) => s.id))
+  const problems = sortReports(reports.filter((r) => isOpen(r) && (r.unitId === unit.id || unitSections.has(r.sectionId))))
 
   const close = () => {
     useStore.getState().select(null)
@@ -42,6 +48,15 @@ export function UnitPanel() {
             {room?.name} · {TYPE_LABEL[unit.type]}
           </p>
         </div>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Report a problem with ${unit.name}`}
+          title="Report a problem here"
+          onClick={() => startReport({ roomId: unit.roomId, unitId: unit.id, sectionId: sections.some((s) => s.id === sectionId) ? sectionId! : '' })}
+        >
+          <Megaphone />
+        </Button>
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close}>
           <X />
         </Button>
@@ -49,6 +64,19 @@ export function UnitPanel() {
 
       <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
         {editMode && <UnitForm key={unit.id + unit.version} unit={unit} />}
+
+        {problems.length > 0 && (
+          <section aria-label="Open problems" className="mt-3">
+            <h3 className="mb-1.5 px-2 text-[0.7rem] font-medium tracking-[0.08em] text-brand-crimson uppercase">
+              {problems.length === 1 ? '1 open problem' : `${problems.length} open problems`}
+            </h3>
+            <ul className="grid gap-2">
+              {problems.map((r) => (
+                <ReportCard key={r.id} r={r} compact />
+              ))}
+            </ul>
+          </section>
+        )}
 
         {storage && (
           <div className="mt-2 space-y-1.5">

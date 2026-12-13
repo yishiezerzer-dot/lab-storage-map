@@ -5,7 +5,7 @@
 //   signed-in member       changes lab data; adds, uses and edits their own private items
 //   admin                  also manages the members list and loads the starter layout
 import type { Op } from './ops'
-import type { Actor, LabSettings, Photo } from './types'
+import type { Actor, LabSettings, Photo, Report } from './types'
 
 export type Role = 'admin' | 'member'
 
@@ -75,5 +75,20 @@ export function settingsProblem(role: Role | null, s: LabSettings, builtIn: stri
   if (new Set(names).size !== names.length) return 'Two categories have the same name.'
   const clash = s.categories.find((c) => builtIn.some((b) => b.toLowerCase() === c.name.trim().toLowerCase()))
   if (clash) return `“${clash.name}” is already a built-in category.`
+  return null
+}
+
+export const MAX_REPORT_TEXT = 2000
+export const MAX_REPORT_PHOTO_CHARS = 300_000
+
+/** Why this report change is not allowed (`before` = what is stored now, `after` = null to delete), or null. */
+export function reportProblem(role: Role | null, uid: string, before: Report | null, after: Report | null): string | null {
+  if (!role) return 'Only lab members can report problems.'
+  if (!after) return before && before.reportedByUid !== uid && role !== 'admin' ? 'Only the person who reported it or an admin can delete a report.' : null
+  if (!before && after.reportedByUid !== uid) return 'A report is filed in your own name.'
+  if (before && (after.reportedByUid !== before.reportedByUid || after.reportedAt !== before.reportedAt)) return 'Who reported it and when stay as they were.'
+  if (!after.text.trim()) return 'Write what the problem is.'
+  if (after.text.length > MAX_REPORT_TEXT) return 'The description is too long.'
+  if (after.photo.length > MAX_REPORT_PHOTO_CHARS) return 'The photo is too large.'
   return null
 }

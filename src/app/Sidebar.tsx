@@ -1,9 +1,12 @@
 import { NavLink, useNavigate } from 'react-router'
-import { FlaskRound, Hexagon, Moon, Plus, Search, ShoppingCart, Sun } from 'lucide-react'
+import { FlaskRound, Hexagon, Megaphone, Moon, Plus, Search, ShoppingCart, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
+import { useStore } from '@/data/store'
+import { isOpen } from '@/lib/reports'
 import { cn } from '@/lib/utils'
+import { startReport } from '@/pages/reports/ReportDialog'
 import { AccountRow } from './AccountRow'
 import { Logo } from './Logo'
 import { NAV_BOTTOM, NAV_GROUPS, type NavItem } from './nav'
@@ -11,6 +14,11 @@ import { useTheme } from './theme'
 import { useUi } from './ui-store'
 
 function NavRow({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  // Reports show how many are open; red when one of them is urgent.
+  const reports = useStore((s) => s.reports)
+  const open = item.to === '/reports' ? reports.filter(isOpen) : []
+  const count = open.length
+  const urgent = open.some((r) => r.urgency === 'urgent')
   return (
     <NavLink
       data-tour={`nav${item.to}`}
@@ -36,6 +44,14 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }
           />
           <item.icon className="size-4 shrink-0" strokeWidth={1.75} />
           {item.label}
+          {count > 0 && (
+            <span
+              aria-label={`${count} open`}
+              className={cn('tabular ml-auto rounded-full px-1.5 text-[0.7rem] font-medium', urgent ? 'bg-brand-crimson text-white' : 'bg-muted text-muted-foreground')}
+            >
+              {count}
+            </span>
+          )}
         </>
       )}
     </NavLink>
@@ -74,6 +90,14 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => go('/reorder?new=1')}>
               <ShoppingCart /> Reorder request
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                onNavigate?.()
+                startReport()
+              }}
+            >
+              <Megaphone /> Problem report
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

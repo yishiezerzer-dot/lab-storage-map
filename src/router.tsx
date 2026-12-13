@@ -11,6 +11,7 @@ import { ItemDetailPage } from '@/pages/items/ItemDetailPage'
 import { ItemFormPage } from '@/pages/items/ItemFormPage'
 import { ItemsPage } from '@/pages/items/ItemsPage'
 import { ReorderPage } from '@/pages/reorder/ReorderPage'
+import { ReportsPage } from '@/pages/reports/ReportsPage'
 
 // Hash routing: GitHub Pages serves one index.html and has no rewrites for deep links.
 export const router = createHashRouter([
@@ -29,6 +30,7 @@ export const router = createHashRouter([
       { path: '/products/:id/edit', element: <ItemFormPage kind="product" key="product-edit" /> },
       { path: '/search', element: <StructureSearchPage /> },
       { path: '/reorder', element: <ReorderPage /> },
+      { path: '/reports', element: <ReportsPage /> },
       { path: '/activity', element: <ActivityPage /> },
       { path: '/projects', element: <ProjectsPage /> },
       { path: '/help/*', element: <HelpPage /> },

@@ -4,9 +4,9 @@
 import { FIREBASE_CONFIG } from '@/config'
 import { fromDocs, runOp, touchedPaths, visiblePaths, type DocData, type Docs, type Tx } from './bundles'
 import { newId, OpError, type ActivityDraft, type Op } from './ops'
-import { memberChangeProblem, normalizeEmail, opProblem, photoProblem, settingsProblem, type Member, type Role, type Session } from './permissions'
+import { memberChangeProblem, normalizeEmail, opProblem, photoProblem, reportProblem, settingsProblem, type Member, type Role, type Session } from './permissions'
 import { BUILTIN_CATEGORIES } from '@/lib/categories'
-import { DEFAULT_SETTINGS, type ActivityEntry, type Actor, type LabSettings, type Photo, type Snapshot } from './types'
+import { DEFAULT_SETTINGS, type ActivityEntry, type Actor, type LabSettings, type Photo, type Report, type Snapshot } from './types'
 
 /** Everything one person may see, as it is now. */
 export interface Feed {
@@ -49,6 +49,12 @@ export interface Backend {
   deletePhoto(id: string, by: Session, role: Role | null): Promise<void>
   /** Public change-feed lines older than `before` (an ISO time), newest first. */
   olderActivity(before: string, count: number): Promise<ActivityEntry[]>
+
+  /** Problem reports (members only). */
+  watchReports(onReports: (reports: Report[]) => void, onError: OnError): Stop
+  /** Files a new report or saves a change to one (status, fix note…). */
+  saveReport(report: Report, by: Session, role: Role | null): Promise<void>
+  deleteReport(id: string, by: Session, role: Role | null): Promise<void>
 }
 
 /** Runs a transaction function with a retry when the op touches more documents than first guessed. */
@@ -82,6 +88,7 @@ interface StandInData {
   members?: Record<string, Member>
   settings?: LabSettings
   photos?: Record<string, Photo>
+  reports?: Record<string, Report>
 }
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -94,7 +101,7 @@ export function standInBackend(storage: Storage | null = globalThis.localStorage
   const load = (): StandInData => {
     const raw = storage?.getItem(STANDIN_KEY)
     const data = raw ? (JSON.parse(raw) as StandInData) : structuredClone(memory)
-    return { ...data, members: data.members ?? {}, photos: data.photos ?? {} }
+    return { ...data, members: data.members ?? {}, photos: data.photos ?? {}, reports: data.reports ?? {} }
   }
   const save = (data: StandInData) => {
     memory = data
@@ -272,6 +279,29 @@ export function standInBackend(storage: Storage | null = globalThis.localStorage
       await wait()
       return load().activity.filter((a) => a.at < before).slice(0, count)
     },
+    watchReports(onReports, onError) {
+      return watch(() => {
+        const s = readSession()
+        if (!s || !roleOf(s.email)) onError(new OpError('not_allowed', 'Only lab members can see the reports.'))
+        else onReports(Object.values(load().reports!))
+      })
+    },
+    async saveReport(report, by) {
+      await wait()
+      const data = load()
+      const problem = reportProblem(roleOf(by.email), by.uid, data.reports![report.id] ?? null, report)
+      if (problem) throw new OpError('not_allowed', problem)
+      data.reports![report.id] = report
+      save(data)
+    },
+    async deleteReport(id, by) {
+      await wait()
+      const data = load()
+      const problem = reportProblem(roleOf(by.email), by.uid, data.reports![id] ?? null, null)
+      if (problem) throw new OpError('not_allowed', problem)
+      delete data.reports![id]
+      save(data)
+    },
   }
 }
 
@@ -311,6 +341,9 @@ function lazyFirebase(): Backend {
     savePhoto: async (photo, by, role) => (await mod).savePhoto(photo, by, role),
     deletePhoto: async (id, by, role) => (await mod).deletePhoto(id, by, role),
     olderActivity: async (before, count) => (await mod).olderActivity(before, count),
+    watchReports: (onReports, onError) => later((m) => m.watchReports(onReports, onError), onError),
+    saveReport: async (report, by, role) => (await mod).saveReport(report, by, role),
+    deleteReport: async (id, by, role) => (await mod).deleteReport(id, by, role),
   }
 }
 

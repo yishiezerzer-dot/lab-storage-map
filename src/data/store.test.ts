@@ -25,6 +25,7 @@ vi.mock('./backend', () => ({
     watchSession: () => () => {},
     watchRole: () => () => {},
     watchSettings: () => () => {},
+    watchReports: () => () => {},
     signIn: async () => {},
     signOut: async () => {},
   },

@@ -7,6 +7,7 @@ import { useStore } from '@/data/store'
 import type { Item } from '@/data/types'
 import { dashboard, gettingStarted } from '@/lib/dashboard'
 import { ago, fmtAmount, KIND_LABEL, placesOf, todayISO } from '@/lib/items'
+import { isOpen, KIND_TEXT, placeText, sortReports, STATUS_TEXT, URGENCY_TEXT } from '@/lib/reports'
 import { cn } from '@/lib/utils'
 import { ChangeLine, itemPath } from '@/pages/activity/ChangeLine'
 import { CHECKLIST_KEY } from '@/pages/settings/GeneralCard'
@@ -31,6 +32,9 @@ export function HomePage() {
   const activity = useStore((s) => s.activity)
   const user = useStore((s) => s.user)
   const oldMonths = useStore((s) => s.settings.oldMonths)
+  const role = useStore((s) => s.role)
+  const allReports = useStore((s) => s.reports)
+  const reports = useMemo(() => sortReports(allReports.filter(isOpen)), [allReports])
   const d = useMemo(() => dashboard(db, activity, { today: todayISO(now), now: now.getTime(), uid: user?.uid ?? null, oldMonths }), [db, activity, user, now, oldMonths])
   const places = useMemo(() => placesOf(db), [db])
   const where = (i: Item) => places.get(i.sectionId)?.path ?? 'No location yet'
@@ -81,6 +85,43 @@ export function HomePage() {
             />
           ))}
         </Card>
+
+        {role && (
+          <Card
+            title="Open problems"
+            count={reports.length}
+            empty="Nothing reported. If something is broken or missing, use Report a problem."
+            action={
+              <Link to="/reports" className="text-xs font-medium text-brand-teal hover:underline">
+                See reports
+              </Link>
+            }
+            more={reports.length > SHOWN && <span>and {reports.length - SHOWN} more</span>}
+          >
+            {reports.slice(0, SHOWN).map((r) => (
+              <li key={r.id}>
+                <Link to="/reports" className="flex items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium" dir="auto">
+                      {r.text}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground" dir="auto">
+                      {r.kind === 'app' ? 'In the app' : placeText(db, r) || KIND_TEXT[r.kind]} · {ago(r.reportedAt)}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      'shrink-0 rounded-full px-2 py-0.5 text-xs',
+                      r.urgency === 'urgent' ? 'bg-brand-crimson/10 text-brand-crimson' : r.status === 'working' ? 'bg-brand-teal/10 text-brand-teal' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {r.status === 'working' ? STATUS_TEXT.working : URGENCY_TEXT[r.urgency]}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </Card>
+        )}
 
         <Card
           title="Reorder list"

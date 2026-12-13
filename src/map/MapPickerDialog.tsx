@@ -9,20 +9,39 @@ import { TYPE_LABEL, isStorage } from '@/scene/geometry'
 import { SearchBar } from '@/ui/SearchBar'
 import { cn } from '@/lib/utils'
 
-export function MapPickerDialog({ open, onOpenChange, sectionId, onPick }: { open: boolean; onOpenChange: (o: boolean) => void; sectionId: string; onPick: (sectionId: string) => void }) {
+/** anyUnit: any cabinet, bench or instrument may be picked, the shelf is optional (problem reports). */
+export function MapPickerDialog({
+  open,
+  onOpenChange,
+  sectionId,
+  onPick,
+  anyUnit = false,
+  unitId = '',
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  sectionId: string
+  onPick: (sectionId: string, unitId: string) => void
+  anyUnit?: boolean
+  unitId?: string
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[94vh] w-[96vw] max-w-none flex-col gap-3 p-4 sm:max-w-none md:p-5">
         <DialogHeader>
-          <DialogTitle>Pick the place on the map</DialogTitle>
-          <DialogDescription>Click a cabinet, fridge or drawer unit, then the shelf or drawer.</DialogDescription>
+          <DialogTitle>{anyUnit ? 'Where is the problem?' : 'Pick the place on the map'}</DialogTitle>
+          <DialogDescription>
+            {anyUnit ? 'Click the cabinet, bench or instrument; then a shelf or drawer if it is on one.' : 'Click a cabinet, fridge or drawer unit, then the shelf or drawer.'}
+          </DialogDescription>
         </DialogHeader>
         {open && (
           <Picker
             initial={sectionId}
+            initialUnit={unitId}
+            anyUnit={anyUnit}
             onCancel={() => onOpenChange(false)}
-            onPick={(id) => {
-              onPick(id)
+            onPick={(id, unit) => {
+              onPick(id, unit)
               onOpenChange(false)
             }}
           />
@@ -32,7 +51,19 @@ export function MapPickerDialog({ open, onOpenChange, sectionId, onPick }: { ope
   )
 }
 
-function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () => void; onPick: (sectionId: string) => void }) {
+function Picker({
+  initial,
+  initialUnit,
+  anyUnit,
+  onCancel,
+  onPick,
+}: {
+  initial: string
+  initialUnit: string
+  anyUnit: boolean
+  onCancel: () => void
+  onPick: (sectionId: string, unitId: string) => void
+}) {
   const db = useStore((s) => s.db)
   const unitId = useStore((s) => s.selectedUnitId)
   const sectionId = useStore((s) => s.selectedSectionId)
@@ -44,6 +75,7 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
     s.setEditMode(false)
     const start = db.sections.find((x) => x.id === initial)
     if (start) s.select(start.unitId, start.id, true)
+    else if (initialUnit && db.units.some((u) => u.id === initialUnit)) s.select(initialUnit, null, true)
     else s.select(null)
     const before = saved.current
     return () => {
@@ -55,6 +87,7 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
   const unit = db.units.find((u) => u.id === unitId)
   const room = unit && db.rooms.find((r) => r.id === unit.roomId)
   const sections = unit ? db.sections.filter((s) => s.unitId === unit.id).sort((a, b) => a.index - b.index) : []
+  const sectionHere = sections.some((s) => s.id === sectionId)
 
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border bg-[#f4f5f7] text-foreground">
@@ -84,8 +117,20 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
           )}
         </header>
         <div className="flex-1 overflow-y-auto overscroll-contain p-2" role="radiogroup" aria-label="Shelf or drawer">
-          {unit && !isStorage(unit.type) && <p className="px-3 py-2 text-sm text-muted-foreground">This one isn't storage. Pick a cabinet, fridge or drawer unit.</p>}
-          {unit && isStorage(unit.type) && sections.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No shelves or drawers yet. Add them on the Map page in Edit mode.</p>}
+          {unit && anyUnit && (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!sectionHere}
+              onClick={() => useStore.getState().select(unit.id, null)}
+              onDoubleClick={() => onPick('', unit.id)}
+              className={cn('flex w-full items-center rounded-lg px-3 py-2.5 text-left text-sm', !sectionHere ? 'bg-brand-teal/10 font-medium text-brand-teal ring-1 ring-brand-teal/40' : 'hover:bg-muted')}
+            >
+              The {unit.name} itself, not one shelf
+            </button>
+          )}
+          {unit && !anyUnit && !isStorage(unit.type) && <p className="px-3 py-2 text-sm text-muted-foreground">This one isn't storage. Pick a cabinet, fridge or drawer unit.</p>}
+          {unit && !anyUnit && isStorage(unit.type) && sections.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No shelves or drawers yet. Add them on the Map page in Edit mode.</p>}
           {sections.map((s) => {
             const count = db.items.filter((i) => i.sectionId === s.id).length
             const on = s.id === sectionId
@@ -96,7 +141,7 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
                 role="radio"
                 aria-checked={on}
                 onClick={() => useStore.getState().select(unit!.id, s.id)}
-                onDoubleClick={() => onPick(s.id)}
+                onDoubleClick={() => onPick(s.id, unit!.id)}
                 className={cn('flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm', on ? 'bg-brand-teal/10 font-medium text-brand-teal ring-1 ring-brand-teal/40' : 'hover:bg-muted')}
               >
                 {s.label}
@@ -109,9 +154,15 @@ function Picker({ initial, onCancel, onPick }: { initial: string; onCancel: () =
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button disabled={!sectionId || !sections.some((s) => s.id === sectionId)} onClick={() => sectionId && onPick(sectionId)}>
-            Put it here
-          </Button>
+          {anyUnit ? (
+            <Button disabled={!unit} onClick={() => unit && onPick(sectionHere ? sectionId! : '', unit.id)}>
+              It’s here
+            </Button>
+          ) : (
+            <Button disabled={!sectionId || !sectionHere} onClick={() => sectionId && unit && onPick(sectionId, unit.id)}>
+              Put it here
+            </Button>
+          )}
         </footer>
       </aside>
     </div>

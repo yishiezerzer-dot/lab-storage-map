@@ -215,3 +215,32 @@ describe('admins', () => {
     await expect(commitAs(as(BEN), { type: 'use', id: 'ex-1', amount: 1 }, BEN)).rejects.toThrow()
   })
 })
+
+const report = (by: Session, fields: Record<string, unknown> = {}) => ({
+  kind: 'equipment', urgency: 'soon', status: 'open', text: 'Balance shows Err 4', roomId: '', unitId: '', sectionId: '', spot: '', itemId: '', photo: '',
+  page: '', device: '', reportedBy: by.name, reportedByUid: by.uid, reportedAt: '2026-12-13T10:00:00Z', takenBy: '', takenAt: '', fixedBy: '', fixedAt: '', fixNote: '', updatedAt: '',
+  ...fields,
+})
+
+describe('problem reports', () => {
+  it('are seen and filed by members only, in their own name', async () => {
+    await assertFails(getDocs(collection(fs(anon()), 'reports')))
+    await assertFails(getDocs(collection(fs(as(STRANGER)), 'reports')))
+    await assertSucceeds(getDocs(collection(fs(as(ANA)), 'reports')))
+    await assertFails(setDoc(doc(fs(as(STRANGER)), 'reports', 'r1'), report(STRANGER)))
+    await assertFails(setDoc(doc(fs(as(ANA)), 'reports', 'r1'), report(BEN)))
+    await assertFails(setDoc(doc(fs(as(ANA)), 'reports', 'r1'), report(ANA, { text: '' })))
+    await assertFails(setDoc(doc(fs(as(ANA)), 'reports', 'r1'), report(ANA, { extra: 1 })))
+    await assertSucceeds(setDoc(doc(fs(as(ANA)), 'reports', 'r1'), report(ANA)))
+  })
+
+  it('anyone in the lab moves them along; only the reporter or an admin deletes', async () => {
+    await assertSucceeds(setDoc(doc(fs(as(ANA)), 'reports', 'r1'), report(ANA)))
+    await assertSucceeds(setDoc(doc(fs(as(BEN)), 'reports', 'r1'), report(ANA, { status: 'working', takenBy: 'ben' })))
+    await assertFails(setDoc(doc(fs(as(BEN)), 'reports', 'r1'), report(BEN, { status: 'fixed' })))
+    await assertFails(deleteDoc(doc(fs(as(BEN)), 'reports', 'r1')))
+    await assertSucceeds(deleteDoc(doc(fs(as(ANA)), 'reports', 'r1')))
+    await assertSucceeds(setDoc(doc(fs(as(ANA)), 'reports', 'r2'), report(ANA)))
+    await assertSucceeds(deleteDoc(doc(fs(as(ADMIN)), 'reports', 'r2')))
+  })
+})
